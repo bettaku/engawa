@@ -71,15 +71,27 @@ export function contractSuite(opts: ContractSuiteOptions): void {
 		}, 1000 * 60 * 2);
 
 		afterAll(async () => {
-			const ordered = Object.fromEntries(recordedCases.filter(c => c.id in actual).map(c => [c.id, actual[c.id]]));
-			if (update) {
-				await writeFile(responsesPath, JSON.stringify({ $comment: opts.expectedComment, responses: ordered }, null, '\t') + '\n');
+			try {
+				if (update) {
+					// skipや例外で応答を取れなかった要求は、既存の記録を残す（準備が失敗しても記録が消えない）
+					const missing = recordedCases.filter(c => !(c.id in actual)).map(c => c.id);
+					if (missing.length > 0) {
+						console.warn(`[contract] ${opts.name}: kept the existing records for requests without a response: ${missing.join(', ')}`);
+					}
+					const merged = Object.fromEntries(recordedCases
+						.filter(c => c.id in actual || c.id in expected)
+						.map(c => [c.id, actual[c.id] ?? expected[c.id]]));
+					await writeFile(responsesPath, JSON.stringify({ $comment: opts.expectedComment, responses: merged }, null, '\t') + '\n');
+				}
+				if (outputDir) {
+					// 成果物には記録しない要求（recorded: false）も含め、実際に取れた応答をすべて出す
+					const all = Object.fromEntries(opts.cases.filter(c => c.id in actual).map(c => [c.id, actual[c.id]]));
+					await mkdir(outputDir, { recursive: true });
+					await writeFile(join(outputDir, `${opts.name}.json`), JSON.stringify({ responses: all }, null, '\t') + '\n');
+				}
+			} finally {
+				await prepared?.close();
 			}
-			if (outputDir) {
-				await mkdir(outputDir, { recursive: true });
-				await writeFile(join(outputDir, `${opts.name}.json`), JSON.stringify({ responses: ordered }, null, '\t') + '\n');
-			}
-			await prepared?.close();
 		});
 
 		// test.eachはケースの項目しか渡さない（contextはtest.for）。tokenが無い場合のskipにcontextが要る

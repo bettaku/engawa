@@ -21,25 +21,31 @@ export function nodeContractTarget(): ContractTarget {
 			// DBが要るのはseed投入・token作成・probe提供のときだけ
 			const needsDb = (seed?.emojis?.length ?? 0) > 0 || needed.length > 0;
 			let db: DataSource | undefined;
-			if (needsDb) {
-				db = await initTestDb(true);
-				if (seed?.emojis != null && seed.emojis.length > 0) {
-					await db.getRepository(MiEmoji).insert(seed.emojis as QueryDeepPartialEntity<MiEmoji>[]);
-				}
-			}
-
 			const tokens: Partial<ContractTokens> = {};
-			if (needed.includes('suspended')) {
-				// 先頭のsignupがrootになる（meta.rootUserId）。凍結にrootが要るので最初に作る
-				const root = await signup({ username: 'contract_root' });
-				const carol = await signup({ username: 'contract_carol' });
-				await api('admin/suspend-user', { userId: carol.id }, root);
-				tokens.suspended = carol.token;
-			}
-			if (needed.includes('native') || needed.includes('app')) {
-				const alice = await signup({ username: 'contract_alice' });
-				if (needed.includes('native')) tokens.native = alice.token;
-				if (needed.includes('app')) tokens.app = await createAppToken(alice, []);
+			try {
+				if (needsDb) {
+					db = await initTestDb(true);
+					if (seed?.emojis != null && seed.emojis.length > 0) {
+						await db.getRepository(MiEmoji).insert(seed.emojis as QueryDeepPartialEntity<MiEmoji>[]);
+					}
+				}
+
+				if (needed.includes('suspended')) {
+					// 先頭のsignupがrootになる（meta.rootUserId）。凍結にrootが要るので最初に作る
+					const root = await signup({ username: 'contract_root' });
+					const carol = await signup({ username: 'contract_carol' });
+					await api('admin/suspend-user', { userId: carol.id }, root);
+					tokens.suspended = carol.token;
+				}
+				if (needed.includes('native') || needed.includes('app')) {
+					const alice = await signup({ username: 'contract_alice' });
+					if (needed.includes('native')) tokens.native = alice.token;
+					if (needed.includes('app')) tokens.app = await createAppToken(alice, []);
+				}
+			} catch (e) {
+				// 失敗すると prepare() は close() を返せないので、取得済みのDBはここで閉じる
+				await db?.destroy();
+				throw e;
 			}
 
 			let probes: ContractProbes = {};

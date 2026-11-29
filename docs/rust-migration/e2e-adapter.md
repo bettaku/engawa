@@ -74,12 +74,15 @@ pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts   # 29件（27要�
 ```sh
 # 前提: DB（postgres:15）とRedis（redis:7）を起動し、Rust版を動かす
 docker compose -f packages/backend/test/compose.yml up -d
-cd packages/backend-rs && cargo run --locked          # .config/test.yml を読み、:61812 で待つ
+cp .github/cherrypick/test.yml .config/               # リポジトリには入っていないので先に用意する
+cd packages/backend-rs && NODE_ENV=test cargo run --locked   # .config/test.yml を読み、その port（61812）で待つ
 
 # 別ターミナルで実行口を向ける
 CONTRACT_BASE_URL=http://127.0.0.1:61812/ \
   pnpm --filter backend vitest:e2e test/e2e/contract-ping.ts
 ```
+
+Rust版が読む設定ファイルはNode版と同じ規則で決まる。`CHERRYPICK_CONFIG_YML`があればそのファイル（`.config/`からの相対パスか絶対パス）、なければ`NODE_ENV=test`のとき`.config/test.yml`、それ以外は`.config/default.yml`。`.config/`は作業ディレクトリから上へ探すので、`packages/backend-rs`で動かしてもリポジトリルートの`.config/`が使われる。選ばれたファイルがないと起動に失敗する。`CONTRACT_BASE_URL`のポートは、そのファイルの`port`に合わせる。
 
 現状のRust版は`/api/ping`・`/healthz`・404だけを返すので、確認できるのはping fixture（`test/e2e/contract-ping.ts`、7要求）。emojis fixtureをRust版に向けると要求は404になり、契約との差分として失敗する（Rust版にemojisが無い＝正しい差分）。
 

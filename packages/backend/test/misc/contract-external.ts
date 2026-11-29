@@ -36,21 +36,29 @@ export function externalContractTarget(baseUrl: string): ContractTarget {
 			const probes: ContractProbes = {};
 			const closers: (() => Promise<void>)[] = [];
 
-			for (const preparer of await resolvePreparers()) {
-				const result = await preparer({ ...req, baseUrl: url });
-				if (result == null) continue;
-				Object.assign(tokens, result.tokens);
-				Object.assign(probes, result.probes);
-				if (result.close != null) closers.push(result.close);
+			const closeAll = async () => {
+				for (const close of closers) await close();
+			};
+
+			try {
+				for (const preparer of await resolvePreparers()) {
+					const result = await preparer({ ...req, baseUrl: url });
+					if (result == null) continue;
+					Object.assign(tokens, result.tokens);
+					Object.assign(probes, result.probes);
+					if (result.close != null) closers.push(result.close);
+				}
+			} catch (e) {
+				// 後のpreparerが失敗すると prepare() は close() を返せないので、ここで先の分を閉じる
+				await closeAll();
+				throw e;
 			}
 
 			return {
 				baseUrl: url,
 				tokens,
 				probes,
-				close: async () => {
-					for (const close of closers) await close();
-				},
+				close: closeAll,
 			};
 		},
 	};
@@ -89,12 +97,18 @@ function sqlPreparer(): ContractPreparer {
 		const db = new Client({ connectionString: url });
 		await db.connect();
 
-		// seed.json のキーはそのままDBの列名（引用付きのcamelCase）
-		for (const row of seed?.emojis ?? []) {
-			const keys = Object.keys(row);
-			const columns = keys.map(k => `"${k}"`).join(', ');
-			const params = keys.map((_, i) => `$${i + 1}`).join(', ');
-			await db.query(`INSERT INTO "emoji" (${columns}) VALUES (${params})`, keys.map(k => row[k]));
+		try {
+			// seed.json のキーはそのままDBの列名（引用付きのcamelCase）
+			for (const row of seed?.emojis ?? []) {
+				const keys = Object.keys(row);
+				const columns = keys.map(k => `"${k}"`).join(', ');
+				const params = keys.map((_, i) => `$${i + 1}`).join(', ');
+				await db.query(`INSERT INTO "emoji" (${columns}) VALUES (${params})`, keys.map(k => row[k]));
+			}
+		} catch (e) {
+			// 失敗すると close() を返せないので、接続はここで閉じる
+			await db.end();
+			throw e;
 		}
 
 		return {
