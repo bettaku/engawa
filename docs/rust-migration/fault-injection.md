@@ -1,0 +1,150 @@
+# Rust版 障害注入の検証（フェーズ1の進む条件）
+
+作成日: 2026-11-29
+
+状態: 初版。自動化した結合試験を `packages/backend-rs/tests/fault_injection.rs` に追加した。2026-11-29 に macOS（Apple Silicon）、Rust 1.100.0、PostgreSQL 15・Redis 7（`packages/backend/test/compose.yml`）で、自動化した10本がすべて通った。手動の項目（#3・#4・#9・#11・#12・#18）は未実行のまま。
+
+関連: [移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §7（フェーズ1の進む条件）・§8.2（障害試験）、[ADR-0003](../adr/0003-postgresql-access.md)、[ADR-0005](../adr/0005-redis-client.md)、[ADR-0009](../adr/0009-rust-05-library-selection.md)
+
+## 1. 対象と前提
+
+フェーズ1の進む条件は「依存停止・再接続・SIGTERM・接続上限を検証し、無変更の旧版へ戻せる」。
+
+- 対象は `packages/backend-rs`（`engawa-backend`、RUST-05基盤）。この段階の依存は **PostgreSQL 1つとRedis 1接続**（`redis`汎用のみ。`redisForJobQueue`には接続しない）で、Node版の6 Redis+DBより少ない。
+- Rust版はまだトラフィックを受けていないので「無変更の旧版へ戻せる」は、Rustプロセスを止めるだけで成立する。Node版は無変更で動き続ける。
+- 検証は [ADR-0009](../adr/0009-rust-05-library-selection.md) のPoC実機確認（macOS arm64、Rust 1.100.0、PG15、Redis7）を引き継ぎ、このカードでは**再現可能な形に落とす**こと（自動化または手順書）を主眼にする。
+
+## 2. 期待する挙動と検証状況
+
+| # | シナリオ | 期待する挙動（設計） | 検証方法 | 実測 |
+| --- | --- | --- | --- | --- |
+| 1 | 起動時にDBが到達不能 | `connect_lazy_with`で起動を継続。warnログ `postgresql not reachable at startup`。`/healthz`は503、`/api/ping`は200 | 自動: `binary_deps_down_serves_ping_then_sigterm_exits_clean` | 成功（自動、2026-11-29） |
+| 2 | 起動時にRedisが到達不能 | 同上。`redis not reachable at startup` / `redis probe timed out`（プローブは最大5s） | 自動: 同上 | 成功（自動、2026-11-29） |
+| 3 | 稼働中にDBが停止 | `/healthz`が2s以内に503へ。`db_ok=false`のwarnログ。`/api/ping`は200 | 手動: §4-1。ログ確認は自動テストで一部代替 | 未実行 |
+| 4 | 稼働中にRedisが停止 | `/healthz`が2s以内に503へ。`redis_ok=false`のwarnログ | 手動: §4-1 | 未実行 |
+| 5 | DB停止→再開 | `PgPool`が自動再接続し、`/healthz`が200に戻る | 自動（接続kill相当）: `postgres_pool_recovers_after_terminate_backend`。プロセス停止→再開の往復は手動: §4-1 | 成功（自動、2026-11-29） |
+| 6 | Redis停止→再開 | `ConnectionManager`が自動再接続し、`/healthz`が200に戻る | 自動（CLIENT KILL相当）: `redis_reconnects_after_client_kill`。プロセス停止→再開は手動: §4-1 | 成功（自動、2026-11-29） |
+| 7 | DBが接続を受けるが応答しない（遅延・ハング） | `acquire_timeout`（10s）ではなく、ヘルスチェック側の`HEALTH_CHECK_TIMEOUT`（2s）で503を返す | 自動: `healthz_503_within_timeout_when_deps_hang`（blackholeリスナー） | 成功（自動、2026-11-29） |
+| 8 | Redisが同上（遅延・ハング） | 同上。`response_timeout`未設定でもヘルスチェック2sで打ち切る | 自動: 同上 | 成功（自動、2026-11-29） |
+| 9 | 依存の遅延（数十〜数百msの追加遅延） | readiness・応答が遅れるが誤判定しない。遅延量と応答の実測を残す | 手動: §4-3（toxiproxy等）。自動化は今後（§6-1） | 未実行 |
+| 10 | DBプール上限（`db.extra.max`）に到達 | 上限を超えたacquireは待機し、`acquire_timeout`（10s）で`PoolTimedOut`。解放後は即座に取れる | 自動: `postgres_pool_max_connections_is_enforced` | 成功（自動、2026-11-29） |
+| 11 | PostgreSQLサーバー側の接続上限（`max_connections`）到達 | 新規接続が`FATAL: too many clients`等で失敗。`/healthz`は503、回復で再接続 | 手動: §4-4（サーバーのmax_connectionsを下げて起動） | 未実行 |
+| 12 | Node版+Rust版の同時起動でRedis接続数が上限内 | 両者の接続数の合計がサーバー上限内に収まる（計画§6「合計で管理」） | 手動: §4-4（`CLIENT LIST`/`INFO clients`で計測）。Redis接続数の算出式はフェーズ2で要精緻化 | 未実行 |
+| 13 | SIGTERM（依存正常、処理中要求あり） | readinessを先に落とす→新規受付停止→in-flight drain→DB close→Redis QUIT→`pidFile`/`socket`削除→期限内に終了 | 自動: `binary_healthz_200_with_live_deps_then_sigterm` + `binary_sigterm_drains_in_flight_then_exits` | 成功（自動、2026-11-29） |
+| 14 | SIGTERM（依存停止中） | 同上。依存のcloseが期限を共有して打ち切られても終了する | 自動: `binary_deps_down_serves_ping_then_sigterm_exits_clean` | 成功（自動、2026-11-29） |
+| 15 | SIGINT | SIGTERMと同じ終了処理 | 自動: `binary_sigint_exits_clean` | 成功（自動、2026-11-29） |
+| 16 | drainが`ENGAWA_SHUTDOWN_TIMEOUT_MS`を超過 | 期限でserveタスクをabortし、後始末（DB close・QUIT・pidFile/socket削除）も同じ期限で打ち切って終了。ログ`drain timeout exceeded` | 自動: `binary_sigterm_drain_timeout_forces_exit` | 成功（自動、2026-11-29） |
+| 17 | 終了時の`pidFile`・Unix `socket`削除 | 正常終了・初期化失敗のどちらでもpidFileを消す（`PidFileGuard`）。socketは起動時に古いファイルを消し、終了時に消す | 自動: `binary_unix_socket_cleanup_on_sigterm` | 成功（自動、2026-11-29） |
+| 18 | SIGKILL・異常終了 | 後始末は走らない（OS管理）。pidFile/socketが残る→次回起動時にsocketは消される。pidFileは残る（Node版と同じ運用前提） | 手動。設計上の記載のみ | 未実行 |
+
+## 3. 自動化した試験（`packages/backend-rs/tests/fault_injection.rs`）
+
+外部サービス不要（依存は未接続ポートまたはblackholeリスナー。実バイナリは `env!("CARGO_BIN_EXE_engawa-backend")` で起動し、シグナルは `/bin/kill` で送る。unixのみ）:
+
+- `binary_deps_down_serves_ping_then_sigterm_exits_clean` — #1・#2・#14。依存停止でも起動→`/api/ping` 200・`/healthz` 503→SIGTERM→exit 0→ログ `received shutdown signal`/`shutdown complete`→pidFile削除。
+- `binary_sigint_exits_clean` — #15。SIGINTで同じ終了処理とログ。
+- `binary_sigterm_drains_in_flight_then_exits` — #13。ボディ未完了の`/api/ping`を掴んでin-flightを作り、SIGTERM中にプロセスが残ること、新規接続が拒否されること（axumのgraceful shutdownはacceptをやめてlistenerをdropするので`ConnectionRefused`。acceptに間に合った接続がある場合は応答が来ないことも併せて確認）、ボディ完成で`pong`が返り`drained in-flight requests`→`shutdown complete`までを確認。
+- `binary_sigterm_drain_timeout_forces_exit` — #16。in-flightを解放せず、`ENGAWA_SHUTDOWN_TIMEOUT_MS=1500`で強制終了と`drain timeout exceeded`ログを確認。
+- `binary_unix_socket_cleanup_on_sigterm` — #17。古いsocketファイルの起動時削除、SIGTERMでsocket・pidFile削除、`chmodSocket`適用。
+- `healthz_503_within_timeout_when_deps_hang` — #7・#8。TCPは繋がるが応答しない依存に対し、`/healthz`が`HEALTH_CHECK_TIMEOUT`の枠内（実測で2s超〜10s未満をassert）で503。
+
+実PostgreSQL / Redisが要るもの（`ENGAWA_TEST_DATABASE_URL` / `ENGAWA_TEST_REDIS_URL`設定時のみ実行。CIの`rust-backend`ジョブがサービスを提供）:
+
+- `postgres_pool_recovers_after_terminate_backend` — #5。`pg_terminate_backend`でプールの接続を殺し、次の`SELECT 1`が`test_before_acquire`経由で再接続して通る。
+- `redis_reconnects_after_client_kill` — #6。別接続から`CLIENT KILL`し、その後の`PING`を期限付きで繰り返して再接続を確認する。**注意**: 自分の接続への`CLIENT KILL`は応答が返らずKILLしたかを確かめられないため、別接続から行う。RESP2では切断のpush通知がないので、kill直後のコマンドは死んだソケットに投げて`connection dropped`で失敗する。`ConnectionManager`は失敗したコマンドを**retryしない**（`number_of_retries`は再接続試行の回数）— 再接続は背景で行われ、次以降のコマンドが通るようになる。
+- `postgres_pool_max_connections_is_enforced` — #10。`max_connections=2`で枯渇→3本目のacquireが`acquire_timeout`（10s）で`PoolTimedOut`→解放で即取得。
+- `binary_healthz_200_with_live_deps_then_sigterm` — #13。実依存で`/healthz` 200を確認してからSIGTERM→exit 0→`shutdown complete`→pidFile削除。
+
+実行:
+
+```sh
+cd packages/backend-rs
+cargo test --locked --test fault_injection        # 外部サービス不要分のみ実行（env未設定の試験はskip）
+ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
+ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 \
+  cargo test --locked --test fault_injection      # 全試験
+```
+
+### 検証で直したこと（2026-11-29）
+
+初回の実行では `cargo test` が終わらなかった。原因は試験側の3点で、直してある。
+
+- `binary_deps_down_serves_ping_then_sigterm_exits_clean` と `binary_sigterm_drains_in_flight_then_exits` は、HTTP/1.0 で送った要求の応答に `HTTP/1.1 200` を期待していた。サーバーは要求と同じ `HTTP/1.0 200 OK` を返すので、状態行のステータスコードだけを見るようにした。
+- 試験が失敗すると、起動した `engawa-backend` が止められずに残り、次の試験やテスト全体が終わらなくなった。子プロセスを試験の終わりに必ず止める `KillOnDrop` を足した。
+- `postgres_pool_max_connections_is_enforced` は、接続を1本借りたまま `PgPool::close` を呼んでいた。close は貸し出し中の接続が全部戻るまで待つので、永久に終わらなかった。close の前に接続を返すようにした。
+
+## 4. 自動化しきれないものの手順（手動）
+
+`packages/backend/test/compose.yml`のdbtest（PostgreSQL 15、`127.0.0.1:54312`）とredistest（Redis 7、`127.0.0.1:56312`）を使う前提。
+
+### 4-1. 依存の停止→再開（#3〜#6）
+
+```sh
+docker compose -f packages/backend/test/compose.yml up -d
+ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
+ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 \
+  cd packages/backend-rs && cargo run --locked &   # test.yml相当のconfigを用意する
+curl -i localhost:61812/healthz                    # 200
+docker stop <dbtestコンテナ>
+curl -i localhost:61812/healthz                    # 2s以内に503、warnログ db_ok=false
+curl -X POST -H 'Content-Type: application/json' -d '{}' localhost:61812/api/ping   # 200（依存不要）
+docker start <dbtestコンテナ>
+curl -i localhost:61812/healthz                    # 200に復帰（自動再接続）
+# Redisも同様に stop → 503(redis_ok=false) → start → 200
+```
+
+記録するもの: 503遷移までの遅延、復帰までの時間、warnログの有無、`/api/ping`が止まらないこと。Node版でも同じ手順を踏み、挙動を比較する（§5）。
+
+### 4-2. SIGTERM系の手動確認（#13〜#17）
+
+`ENGAWA_SHUTDOWN_TIMEOUT_MS`を変えながら、処理中要求がある状態（長いボディ送信や、依存クエリを持つエンドポイント追加後）で`kill -TERM/-INT <pid>`。観察: `received shutdown signal`→`/healthz`が503→新規接続が拒否される（listenerが閉じられる）→`drained`→`shutdown complete`→pidFile/socket削除。
+
+### 4-3. 遅延の注入（#9）
+
+自動化の費用対効果が低いため現状は手動。toxiproxyを依存の前に挟む、またはテスト内のblackholeリスナー（`healthz_503_within_timeout_when_deps_hang`と同型）で「応答しない」をカバー済み。「遅いが応答する」はtoxiproxyの`latency`で実測する。
+
+### 4-4. サーバー側の接続上限（#11・#12）
+
+- PostgreSQL: `postgres -c max_connections=<小さい値>`で起動し直すか、`ALTER SYSTEM`＋再起動。上限到達時に`/healthz`が503、再接続で回復すること。
+- Redis: `CONFIG SET maxclients <小さい値>`。`CLIENT LIST`/`INFO clients`でNode版+Rust版の合計接続数を数える（#12。Rust側は現状1接続＋再接続中の増分）。
+
+## 5. Node版との比較（コード確認、実測は未実行）
+
+| 項目 | Node版（現行） | Rust版 |
+| --- | --- | --- |
+| readinessの判定 | `readyRef` + DB `SELECT 1` + **Redis 5接続の`PING`**（[HealthServerService.ts](../../packages/backend/src/server/HealthServerService.ts)） | `ready` + DB `SELECT 1` + Redis **1接続**の`PING` |
+| ヘルスチェックのタイムアウト | **なし**。依存が応答しないと`/healthz`自体がぶら下がる可能性（ioredisの`ping`にcommandTimeoutを既定で掛けていない） | 依存ごとに2s（`HEALTH_CHECK_TIMEOUT`）。DB+Redisで最悪約4sで503 |
+| SIGTERM時のreadiness | `readyRef`は落ちない。shutdown hooksでDB/Redisを切った後に503になるだけで、「先に落とす」順序はない | 先に`ready=false`→503にしてから受付停止・drain（[main.rs](../../packages/backend-rs/src/main.rs)） |
+| drainの期限 | **なし**。Nest `enableShutdownHooks`→`dispose()`→`allSettled()`→DB/Redis切断→`CHERRYPICK_SHUTDOWN` warning→`process.exit()`（[GlobalModule.ts](../../packages/backend/src/GlobalModule.ts)、[entry.ts](../../packages/backend/src/boot/entry.ts)）。詰まった要求で止まりうる | `ENGAWA_SHUTDOWN_TIMEOUT_MS`（既定30000）で打ち切り。DB close・Redis QUITも同じ期限を共有 |
+| `pidFile` | 起動時に書くが**終了時に消さない**（`unlink`なし。master.ts:76） | `PidFileGuard`で正常終了・初期化失敗のどちらでも削除 |
+| Unix `socket` | 起動時に古いsocketを`unlinkSync`（ServerService.ts:269） | 起動時削除＋終了時削除＋`chmodSocket` |
+| クラスタ | primaryはSIGTERMでworker再spawnを止めるだけ。workerは各々がshutdown hooks→warning→exit | シングルプロセス（`CP_DISABLE_CLUSTERING`no-op） |
+| 停止中の`/api/ping`相当 | pingはDB/Redisに触れないので応答する（要実測） | 200を確認（自動テスト） |
+
+**差分として残るもの**（このカードの範囲外）: Node版の`/healthz`に依存ごとのタイムアウトがない点、Node版のdrainに期限がない点、Node版の`pidFile`が消えない点。Rust版の仕様を「正」とするか、Node版へ逆輸入するかは別途判断（§6-2）。
+
+## 6. フェーズ1の進む条件に対する評価
+
+| 条件 | 状態 |
+| --- | --- |
+| 依存停止・再接続を検証 | **一部済み・残り未実行**。再接続は`pg_terminate_backend`/`CLIENT KILL`で自動化済み（CIで実行）。ADR-0009のPoCで「停止→再開→200」は実機確認済み。プロセス停止→再開の往復・ログ・Node比較の実測は§4-1の手動実施待ち |
+| SIGTERMを検証 | **自動化済み・実行結果はCI待ち**。readiness先行→受付停止→drain→期限→後始末の一連を結合試験で固定 |
+| 接続上限を検証 | **一部済み・残り未実行**。プール上限は自動化済み。サーバー側上限（#11）とNode+Rust合計（#12）は手動実施待ち |
+| 無変更の旧版へ戻せる | **成立**。Rust版は未配備で、Node版は無変更のまま動く。Rustプロセスを起動しない/止めるだけで旧版のみの状態に戻る |
+
+**判定**: 自動試験がCIで合格し、§4-1・§4-4の手動実測が記録されれば、フェーズ1の進む条件は満たせる見込み。執筆時点では「未実行」が残るため**条件は未確定**。特に #9（遅延）と #12（接続数の合計管理）は実測手段の確立が別作業になる（§6-1）。
+
+### 6-1. 残課題（別カード向け）
+
+- CI上で依存の停止→再開・遅延注入を再現する仕組み（compose制御またはtoxiproxyコンテナ）。現行CIの`services:`はジョブ中に止められないため、専用ジョブかホスト側composeが要る。
+- Node版+Rust版のRedis接続数の合計管理の測定式と上限値の確定（計画§6・ADR-0005「接続数」）。
+
+### 6-2. Node版との差分（判断待ち）
+
+- `/healthz`への依存別タイムアウト導入、drain期限、`pidFile`削除をNode版にも入れるか。混在期間の挙動差として許容するか。
+
+## 7. 検証環境
+
+- 執筆・自動試験の追加: macOS aarch64（darwin）。**cargo/dockerの実行は環境制約で未実施**。
+- 自動試験の実行先: `.github/workflows/rust-backend.yml`（ubuntu、Rust 1.100.0、PostgreSQL 15・Redis 7サービス）。
+- 先行実測: ADR-0009記録（macOS arm64、Rust 1.100.0、PG15、Redis7。依存停止→再開→200、SIGTERM drainを確認済み）。

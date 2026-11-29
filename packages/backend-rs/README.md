@@ -36,6 +36,9 @@ cargo deny check   # deny.toml
 # 結合試験（PostgreSQL 15 + Redis 7。packages/backend/test/compose.yml を up）
 ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
 ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 cargo test --test db_redis
+# 障害注入（依存停止・再接続・SIGTERM・接続上限。env未設定の試験はskip）
+ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
+ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 cargo test --test fault_injection
 ```
 
 ## ツールチェーン
