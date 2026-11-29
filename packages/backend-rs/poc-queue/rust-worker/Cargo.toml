@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# RUST-08 検証用の単独クレート。packages/backend-rs（engawa-backend）には属さない。
+# 依存は engawa-backend の Cargo.toml に合わせる（ADR-0002/0004）。
+
+[package]
+name = "poc-queue-worker"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "AGPL-3.0-only"
+publish = false
+
+[[bin]]
+name = "poc-queue-worker"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "sync", "signal"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1" }
+
+[lints.rust]
+unsafe_code = "forbid"
