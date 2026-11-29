@@ -1,0 +1,8 @@
+{
+	"name": "poc-queue-node",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"bullmq": "5.61.0"
+	}
+}

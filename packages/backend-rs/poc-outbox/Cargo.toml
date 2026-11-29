@@ -1,0 +1,27 @@
+# RUST-08 での outbox・冪等性の最小 PoC（計画書 §5.1・§8.2）。
+# engawa-backend 本体とは独立した検証用クレートで、本番コードから参照しない。
+# 依存の版は engawa-backend の Cargo.lock に合わせて `=` で固定する
+# （本クレートは Cargo.lock をコミットしない。初回の cargo 実行で生成される）。
+
+[package]
+name = "engawa-poc-outbox"
+version = "0.1.0"
+edition = "2024"
+description = "PoC: outbox パターン・処理済み台帳・冪等書き込みの故障注入検証"
+license = "AGPL-3.0-only"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+[dependencies]
+anyhow = "=1.0.105"
+chrono = "=0.4.45"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+sqlx = { version = "=0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "json", "chrono", "macros", "derive"] }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros"] }

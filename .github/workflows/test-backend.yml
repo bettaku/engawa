@@ -7,6 +7,8 @@ on:
       - develop
     paths:
       - packages/backend/**
+      # RUST-04: Rustだけを変えたPRでも契約・互換のチェックが走るようにする（移行計画§8.1）
+      - packages/backend-rs/**
       # for permissions
       - packages/cherrypick-js/**
       - .github/workflows/test-backend.yml
@@ -14,6 +16,8 @@ on:
   pull_request:
     paths:
       - packages/backend/**
+      # RUST-04: Rustだけを変えたPRでも契約・互換のチェックが走るようにする（移行計画§8.1）
+      - packages/backend-rs/**
       # for permissions
       - packages/cherrypick-js/**
       - .github/workflows/test-backend.yml
