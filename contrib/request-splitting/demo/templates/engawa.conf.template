@@ -1,0 +1,85 @@
+# compose.split.yml デモ用。公式nginxイメージの entrypoint が envsubst で
+# ${...} を置換し、/etc/nginx/conf.d/engawa.conf として読み込む。
+# 変数は compose.split.yml の edge.environment で定義する。
+# 本番相当の断片は ../../nginx-http.conf と ../../nginx-server.conf を参照。
+
+upstream engawa_node {
+	server ${ENGAWA_NODE_HOST}:${ENGAWA_NODE_PORT};
+	keepalive 32;
+}
+
+upstream engawa_split {
+	server ${ENGAWA_RUST_HOST}:${ENGAWA_RUST_PORT} max_fails=1 fail_timeout=10s;
+	server ${ENGAWA_NODE_HOST}:${ENGAWA_NODE_PORT} backup;
+	keepalive 32;
+}
+
+upstream engawa_rust {
+	server ${ENGAWA_RUST_HOST}:${ENGAWA_RUST_PORT};
+	keepalive 8;
+}
+
+proxy_cache_path /var/cache/nginx/engawa_ready levels=1:2 keys_zone=engawa_ready:1m inactive=1m;
+
+map $http_upgrade $engawa_connection_upgrade {
+	default upgrade;
+	'' close;
+}
+
+map $upstream_addr $engawa_impl {
+	~:${ENGAWA_RUST_PORT}$ rust;
+	~:${ENGAWA_NODE_PORT}$ node;
+	default -;
+}
+
+log_format engawa_split '$remote_addr [$time_local] "$request_method $uri" $status '
+			'$body_bytes_sent impl=$engawa_impl '
+			'upstream="$upstream_addr" us="$upstream_status" '
+			'urt=$upstream_response_time rt=$request_time rid=$request_id';
+
+# readiness 照会（auth_request のサブリクエスト）のログ。サブリクエストは親の要求と
+# 変数のキャッシュを共有するので、ここで $engawa_impl を評価すると親の X-Engawa-Impl が
+# 照会の結果で上書きされる（2026-11-29 に検証で確認）。$upstream_* だけを記録する。
+log_format engawa_ready '[$time_local] "$request_method $uri" $status '
+			'upstream="$upstream_addr" us="$upstream_status" '
+			'urt=$upstream_response_time rid=$request_id';
+
+# readiness 照会のうち、キャッシュに当たらず Rust版へ実際に照会した分だけをログに残す
+# （当たった分まで書くと、振り分けた要求1件ごとに1行になる）。
+map $upstream_cache_status $engawa_ready_log {
+	HIT 0;
+	STALE 0;
+	UPDATING 0;
+	default 1;
+}
+
+server {
+	listen 80;
+	server_tokens off;
+	access_log off;
+
+	# 振り分け（X-Engawa-Impl、routes-enabled/、readiness 照会、@engawa_node）は
+	# 本番用と同じファイルを読み込む。/etc/nginx/engawa/ には contrib/request-splitting/ がマウントされている。
+	include /etc/nginx/engawa/nginx-server.conf;
+
+	# 振り分け対象でない全経路は Node版（旧版と同じ）。
+	location / {
+		proxy_pass http://engawa_node;
+		proxy_http_version 1.1;
+		proxy_set_header Host $http_host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $remote_addr;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_set_header Forwarded "";
+		proxy_set_header X-Request-Id $request_id;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection $engawa_connection_upgrade;
+		proxy_connect_timeout 5s;
+		proxy_read_timeout 3600s;
+		proxy_send_timeout 300s;
+		proxy_request_buffering off;
+		proxy_buffering off;
+		proxy_cache off;
+		proxy_next_upstream off;
+	}
+}

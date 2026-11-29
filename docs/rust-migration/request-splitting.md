@@ -1,0 +1,227 @@
+# 振り分けと切り戻し（フェーズ1）
+
+作成日: 2026-11-29
+
+状態: 初版。方式の比較と決定は [ADR-0012](../adr/0012-request-splitting.md)。§7 のローカル検証は 2026-11-29 に実施し、1〜5 がすべて期待どおりだった（結果は §7）。検証で見つかった3点（デモのビルド、照会ログが空、照会ログで応答ヘッダーが変わる）は直してある。
+
+関連: [Rust移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §3.1・§7（フェーズ1）・§9・§12（RUST-07）、[contrib/request-splitting/](../../contrib/request-splitting/)、[packages/backend/test-baseline/compose.split.yml](../../packages/backend/test-baseline/compose.split.yml)
+
+## 1. 目的と範囲
+
+移行計画のフェーズ1が求める「振り分け・切り戻し機構」の運用手順。条件は次の4つ。
+
+- 経路ごとに有効・無効を切り替えられる
+- Rust版の readiness が落ちたら Node版に戻る
+- 切り戻しが設定の差し替えと再読み込みだけでできる
+- 無変更の旧版へ戻せる
+
+この文書が扱うのは **入口（nginx）での経路単位の振り分け** だけ。投稿・削除など書き込みの担当実装の切り替え（内部adapter・outbox）はフェーズ4以降の範囲で、ここでは扱わない。
+
+本番構成は Cloudflare → nginx（Docker）→ Engawa（systemd）。**本番の設定ファイルはリポジトリに無く、この作業では本番を変更しない。** 本番への適用は人が行う（§8）。
+
+## 2. 構成と用語
+
+```text
+client --> Cloudflare --> nginx（edge）
+                            |-- routes-enabled/ にある経路 --> upstream engawa_split
+                            |                                    |-- Rust版(3001)   優先
+                            |                                    `-- Node版(3000)   backup
+                            `-- その他全部 -------------------> upstream engawa_node --> Node版(3000)
+```
+
+- `engawa_node`: 既定の転送先。Node版と同じ動作。
+- `engawa_split`: Rust版を優先し、接続エラー・タイムアウトで `backup` の Node版へ自動で戻る upstream。
+- `/_engawa_ready_rust`: 内部専用の readiness 照会先（Rust版の `/healthz` を中継）。`@engawa_node`: readiness 不通時の戻り先。どちらも `nginx-server.conf` にある共用 location で、経路側から `auth_request` / `error_page` で参照する（§4）。
+- `routes.d/`: 経路ごとの `location` 定義（「使える経路」の一覧）。
+- `routes-enabled/`: 有効な経路。ここにある `*.conf` だけが読み込まれる。**空にすれば全経路が Node版に戻り、導入前と同じ状態になる。**
+
+設定ファイルの一覧と置き場所は [contrib/request-splitting/README.md](../../contrib/request-splitting/README.md)。
+
+## 3. 経路ごとの有効・無効
+
+有効・無効は `routes-enabled/` の中身の差し替えと reload で行う。**アプリ側の変更・再起動は要らない。**
+
+```sh
+# 有効化（例: /api/ping）
+printf 'include /etc/nginx/engawa/routes.d/api-ping.conf;\n' \
+  > /etc/nginx/engawa/routes-enabled/api-ping.conf
+nginx -t && nginx -s reload
+
+# 無効化
+rm /etc/nginx/engawa/routes-enabled/api-ping.conf
+nginx -t && nginx -s reload
+```
+
+確認（`X-Engawa-Impl` が `rust` なら Rust版、`node` なら Node版）:
+
+```sh
+curl -si -X POST https://<host>/api/ping -H 'Content-Type: application/json' -d '{}' | grep -i x-engawa-impl
+```
+
+注意点:
+
+- 同じ経路を2つのファイルで定義すると `nginx -t` が location 重複で失敗する。経路定義は `routes.d/` に1つだけ置く。
+- reload は新しい接続から有効になる。処理中の要求は既存の upstream で終わる。
+- `routes-enabled/` の中身を git 等で管理する場合、**最後に有効だった集合**を記録しておく（切り戻しの目標状態）。
+
+## 4. readiness 低下時の自動切り戻し
+
+2段の仕組みで readiness 低下を検出して Node版へ戻す。
+
+1. **readiness ゲート（能動的）**: 振り分け経路は `auth_request /_engawa_ready_rust;` で、転送の前に Rust版の `/healthz` を照会する。200 以外ならその要求を `@engawa_node` へ回す。照会は `engawa_ready` キャッシュで**最大1秒に1回**（200と503の両方を1秒キャッシュ）。Rust版が応答しない（プロセス停止・接続拒否）ときは `proxy_cache_use_stale` で最後の結果を使い、キャッシュが無ければエラー→同じく `@engawa_node`。
+2. **upstream backup（受動的）**: `engawa_split` は `max_fails=1 fail_timeout=10s`。照会を通った後の転送で接続エラー・タイムアウトが起きた場合、backup の Node版へ回り、`fail_timeout` の間 Rust版を切り離す。
+
+| 事象 | 検出経路 | 動作 |
+| --- | --- | --- |
+| Rust版のプロセス停止・クラッシュ | 照会エラー（→`@engawa_node`）+ upstream `error`（→backup） | どちらでも Node版へ戻る |
+| `/healthz` が503（DB/Redis停止・drain中など readiness 低下） | 照会（→`@engawa_node`） | Rust版が応答を返していても Node版へ戻る。復旧は最大1秒で検出 |
+| 照会後の転送で接続・応答タイムアウト | upstream `timeout` | 冪等な要求（GET等）は backup へ回る |
+| 送信済みの要求（POST等の非冪等） | — | 計画 §9 のとおり再送しない。`non_idempotent` は付けない（照会は送信前なので、ゲートでの Node版行きはこの制約に反しない） |
+| アプリケーション由来の5xx（Rust版が応答したエラー） | — | backup へ回さずクライアントへ返す（入口で隠さない） |
+
+`fail_timeout` が過ぎると次の1要求で Rust版を再試行し、成功すれば通常運転に戻る。readiness ゲート側も最大1秒で復旧を検出するので、**Rust版が復旧すれば自動で振り分けも戻る**（`slow_start` は nginx Plus 限定のため、受動側では復帰直後に1要求が試行される）。
+
+## 5. 手動切り戻しの手順
+
+### 経路1つだけ戻す
+
+1. 対象のファイルを `routes-enabled/` から外す（`rm` または退避ディレクトリへ `mv`）。
+2. `nginx -t` → `nginx -s reload`。
+3. `curl -si` で `X-Engawa-Impl: node` を確認。
+
+### 全部戻す（無変更の旧版と同じ状態）
+
+1. `routes-enabled/` の `*.conf` をすべて外す（空にする）。
+2. `nginx -t` → `nginx -s reload`。
+3. 全経路で `X-Engawa-Impl: node` を確認。
+
+この状態では `nginx-http.conf`・`nginx-server.conf` の include を残したままでも動作は導入前と同じ（includeは残してよい）。Rust版プロセスは止めてもよいが、再振り分け予定があるなら止めなくてよい。
+
+### 切り戻し後の確認
+
+- `X-Engawa-Impl` が全経路 `node` であること
+- `engawa-split` のアクセスログで `impl=node` になったこと、以後の記録が無いこと
+- Rust版を停止した場合は `/healthz` への監視アラートも止める・確認対象から外す
+
+## 6. 応答した実装の確認（ログ・メトリクス）
+
+| 手段 | 場所 | 見る項目 |
+| --- | --- | --- |
+| 応答ヘッダー | クライアントから見える | `X-Engawa-Impl: node|rust|-`（`-` は upstream が応答しなかった場合） |
+| 振り分けアクセスログ | `/var/log/nginx/engawa-split.log` | `impl=`（応答実装）、`upstream=`（試行した upstream）、`us=`（upstreamの応答コード）、`urt=`（upstream応答時間）、`rid=`（request id） |
+| readiness 照会ログ | `/var/log/nginx/engawa-ready.log` | `/healthz` への照会結果（`us=` が200か503か）。キャッシュに当たった照会は書かないので、多くても1秒に1行。書式は `engawa_ready`（`impl=` を持たない。§7 の注を参照） |
+| バックアップへの切替 | 同上 | ゲート経由の切替は `impl=node` で見える。`upstream=` に2件（`rust:3001, node:3000` 相当）並ぶのは upstream backup 経由の切替 |
+| Rust版のログ | engawa-backend の構造化ログ | `trace_id`（nginxの `rid=` と同じ `X-Request-Id`）で対応づけできる。`/healthz` が503の間は Rust側にもwarnが出る |
+| readiness | `http://127.0.0.1:3001/healthz`（Rust版）| 監視対象。503が続くなら振り分けを無効化する判断材料 |
+
+実装別の件数（メトリクス相当）は、振り分けアクセスログの `impl=` を集計する。例:
+
+```sh
+awk -F'impl=' '{split($2,a," "); print a[1]}' /var/log/nginx/engawa-split.log | sort | uniq -c
+```
+
+本番のログ基盤（Dockerログ→収集）に合わせて、このログをメトリクス化する方法は運用側で決める。nginx OSS単体には実装別のメトリクス出力はない（`stub_status` は全体の数だけ）。
+
+## 7. ローカルでの検証
+
+`packages/backend/test-baseline` に `compose.split.yml` を追加し、baseline の `web`（Node版）・`db`・`redis` に `rust`（engawa-backend）と `edge`（前段nginx）を足した。前提: Docker Compose v2.17以降（`dockerfile_inline` を使う）。
+
+```sh
+cd packages/backend/test-baseline
+./run.sh build    # Node版イメージ（初回のみ。既に engawa-baseline:local があれば不要）
+docker compose -f compose.yml -f compose.split.yml up -d --build
+# rust の初回ビルドは cargo の依存取得・コンパイルで数分かかる
+```
+
+以後の手順で使う定義:
+
+```sh
+SPLIT='docker compose -f compose.yml -f compose.split.yml'
+PING='curl -si -X POST http://127.0.0.1:61980/api/ping -H Content-Type:\ application/json -d {}'
+```
+
+### 確認すること
+
+下記は確認と期待結果。結果は次の「検証の結果」にある。
+
+1. **振り分け**: `$PING` が `200 {"pong": ...}` と `X-Engawa-Impl: rust` を返す。Rust版の `/healthz`（`curl -si http://127.0.0.1:61901/healthz`）が `200`。
+2. **readiness 低下（応答はする）での自動切り戻し**: `$SPLIT stop redis` で Rust版の `/healthz` が `503` になることを `curl -si http://127.0.0.1:61901/healthz` で確認し、キャッシュ粒度（最大1秒）の後に `$PING` が `X-Engawa-Impl: node` で成功し続ける。`/api/ping` は Redis を使わないので Node版は応答できる。`$SPLIT start redis` で最大1秒後に `rust` へ戻る。照会の切替は `engawa-ready.log` の `us=` で見える。
+3. **Rust版の停止での自動切り戻し**: `$SPLIT stop rust` で `$PING` が `X-Engawa-Impl: node` で成功し続ける（照会エラー→`@engawa_node`、または upstream backup）。`$SPLIT start rust` で `fail_timeout`（10秒）以内に `rust` へ戻る（照会の復旧は最大1秒、upstream 側は fail_timeout 明けの1要求で再試行）。
+4. **手動切り戻し**: `contrib/request-splitting/routes-enabled/api-ping.conf` を退避し、`$SPLIT exec edge nginx -t` → `$SPLIT exec edge nginx -s reload`。`$PING` が `X-Engawa-Impl: node`。戻すときはファイルを戻して reload → `rust`。
+5. **全切り戻し**: `routes-enabled/` を空にして reload すると、全経路で `X-Engawa-Impl: node`（`/api/ping` のGET → 405 も含めて Node版と同じ応答）。
+
+### 検証の結果（2026-11-29）
+
+環境: macOS（Docker Desktop）、`engawa-baseline:local`（Node版、`99f5a0cf4e`）、Rust版はこのブランチの `packages/backend-rs` を `rust:1-bookworm` でビルド、`nginx:1.29-alpine`。DBは空（スナップショットを戻していない。`/api/ping` は DB を使わない）。
+
+| # | 操作 | 結果 |
+| --- | --- | --- |
+| 1 | そのまま | `POST /api/ping` 200 `X-Engawa-Impl: rust`。`GET /api/ping` 405 `rust`。振り分け対象でない `POST /api/meta` 200 `node`。Rust版の `/healthz` 200 |
+| 2 | `stop redis` | Rust版の `/healthz` 503。`POST /api/ping` は 200 `node` が続いた。`start redis` の後、`/healthz` 200 と `rust` に戻った。`engawa-ready.log` に `us="503"` から `us="200"` への切り替わりが出た |
+| 3 | `stop rust` | `POST /api/ping` は 200 `node` が続いた。`start rust` の3秒後の3回はまだ `node`、約14秒後には `rust`（`fail_timeout` 10秒の後に戻る） |
+| 4 | `routes-enabled/api-ping.conf` を退避して `nginx -t` と reload | `POST /api/ping` 200 `node`、`GET /api/ping` 405 `node`。ファイルを戻して reload すると `rust` |
+| 5 | `routes-enabled/` が空 | 振り分けは `/api/ping` の1経路だけなので、4と同じ状態。全経路が `node` |
+
+検証で見つけて直したこと:
+
+- **デモのビルドが通らなかった**: compose は `dockerfile_inline` の `${RUST_IMAGE}` も展開するため、`FROM` が空になっていた。`$${RUST_IMAGE}` に直した。
+- **`engawa-ready.log` が空だった**: `auth_request` の照会はサブリクエストで、nginx は `log_subrequest on` がないとサブリクエストを記録しない。照会の location に `log_subrequest on` を足した。
+- **照会ログで `X-Engawa-Impl` が変わった**: サブリクエストは親の要求と変数のキャッシュを共有する。照会ログの書式で `$engawa_impl` を使うと、照会の結果（キャッシュに当たれば `-`、Redis停止中でも `rust`）が親の応答ヘッダーとアクセスログに使われた。照会ログは `$engawa_impl` を持たない `engawa_ready` 書式に分け、キャッシュに当たった照会は書かない（`$engawa_ready_log`）。
+- **デモが本番用のファイルを検証していなかった**: テンプレートが `nginx-server.conf` の写しを持っていたので、テンプレートから `nginx-server.conf` を読み込む形にした。http 側はホスト名が違うので写しのまま。`nginx-http.conf` を直したらテンプレートも同じように直す。
+
+検証後は `git checkout contrib/request-splitting/routes-enabled/` で元に戻す。
+
+### 検証環境固有の注意
+
+- `edge` は起動時に `web`・`rust` の名前をDNS解決する。`rust` が停止中に edge を再起動・reload すると、`host not found in upstream` で失敗する。**Rust版を止めたままの reload は検証環境では避ける**（本番は `127.0.0.1` 指定のため起きない）。
+- `edge` の upstream 名前解決は起動・reload時のものを使う。`rust` のコンテナを作り直してIPが変わった場合は edge を reload する。
+- `SPLIT_*` の環境変数でポート・上限を変えられる（既定: edge=61980、rust=61901）。
+
+## 8. 本番への適用（人が行う操作）
+
+本番の設定はリポジトリに無いため、適用は運用担当が行う。概略:
+
+1. engawa-backend を `127.0.0.1:3001` で systemd 起動し、**3001 がインターネットから届かないこと**を確認する。
+2. `contrib/request-splitting/` の `proxy-common.conf`・`routes.d/`・`routes-enabled/` を nginx コンテナの `/etc/nginx/engawa/` に見える形で配置する。
+3. `nginx-http.conf` を `http {}` から読み込ませる（Docker内から `web`/`rust` のサービス名で繋ぐなら `demo/templates/` のようにサーバー名を変える）。
+4. engawa の `server {}` に `include /etc/nginx/engawa/nginx-server.conf;` を足し、`nginx -t` → `nginx -s reload`。
+5. `routes-enabled/` は空のまま導入し、経路の有効化は §3 の手順で個別に行う。
+6. Rust版の `/healthz` を監視対象に入れる。503が続くときの判断（手動無効化）は §5。
+
+以後の切り替え・切り戻しはすべて「`routes-enabled/` の差し替え + `nginx -t` + `nginx -s reload`」で済む。Node版・Rust版・DBの変更は要らない。
+
+## 9. RUST-07 への引き継ぎ
+
+この機構で未検証・未実施で、RUST-07（匿名GETの限定振り分け）で使う・確かめるもの:
+
+- **匿名GETの条件**: `GET /api/emojis` は「Authorizationヘッダーもクエリの `i` も無い要求」だけを Rust版へ送る（計画 §7）。認証情報のある要求は `if` + named location で Node版へ逃がす。`map` は http コンテキストのファイル（`nginx-http.conf` 相当）に入れる。例:
+
+  ```nginx
+  # http {} 側（nginx-http.conf に足す）
+  map "$http_authorization$arg_i" $engawa_anon { default 0; "" 1; }
+
+  # routes.d/api-emojis.conf（server {} 側に include される）
+  location = /api/emojis {
+      error_page 418 = @engawa_node;
+      if ($engawa_anon = 0) { return 418; }
+      auth_request /_engawa_ready_rust;
+      error_page 500 = @engawa_node;
+      proxy_pass http://engawa_split;
+      include /etc/nginx/engawa/proxy-common.conf;
+      access_log /var/log/nginx/engawa-split.log engawa_split;
+  }
+  # @engawa_node は nginx-server.conf にある共用 location を使う
+  ```
+
+- **段階的な割合振り分け**: 計画 §9 の 0→1→5→…% は `split_clients` で実現できる（`$request_id` などのハッシュで振り分け）。経路ファイル内で upstream を `split_clients` の結果に切り替える形を RUST-07 で決める。
+- **drain・復旧の実測記録**: この検証では stop/start での切り替わりを確認する。本番相当の drain・復旧時間の計測は RUST-07 の範囲。
+- **書き込み・WebSocket**: 対象外のまま。`engawa_split` へは振り分けない。
+
+## 10. 既知の制限
+
+- readiness ゲートの切り替わりは `engawa_ready` キャッシュの粒度（1秒）まで遅れる。劣化中・復旧中どちらも最大1秒の遅れがある。
+- Rust版が応答しない状態で照会のキャッシュが残っている間は、要求は `engawa_split` → backup の経路で Node版へ届く（接続拒否の分だけ遅延が増える）。キャッシュが無ければ照会エラーで直接 `@engawa_node`。
+- 応答ヘッダー `X-Engawa-Impl` はクライアントにも見える。問題があれば外側で落とせるが、運用での確認を優先して付けている（ADR-0012 要判断#2）。
+- `$engawa_impl` の判定は `$upstream_addr` の末尾のポート番号に依存する。Rust版のポートを変えると map も変える。
+- `fail_timeout` 中は upstream 側で Rust版を一切試さないので、復帰直後の1要求は Node版に回ることがある（誤検出・再試行は設計どおり）。
+- `auth_request` のモジュールは公式nginxパッケージ・イメージに含まれる。自前ビルドのnginxでは `--with-http_auth_request_module` が要る。

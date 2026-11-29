@@ -1,0 +1,83 @@
+# RUST 振り分け検証（フェーズ1 / ADR-0012）
+# baseline の web(Node版)・db・redis に、rust(engawa-backend)とedge(前段nginx)を足す。
+# 使い方・確認手順は docs/rust-migration/request-splitting.md。
+#
+#   docker compose -f compose.yml -f compose.split.yml up -d --build
+#
+# 先に ./run.sh build で engawa-baseline:local（Node版のイメージ）を作っておく。
+# rust のビルドには cargo の依存取得が入り、初回は数分かかる。
+
+name: engawa-baseline
+
+services:
+  rust:
+    image: engawa-backend-split:local
+    build:
+      context: ../../backend-rs
+      # src/config/schema.rs が include_str! で backend/config.schema.json を読む。
+      # crate 外のファイルなので packages/backend を別contextにし、
+      # /src/backend/config.schema.json に置く（crate からは ../backend/ で届く）。
+      additional_contexts:
+        backend-pkg: ../../backend
+      args:
+        # 本番は rust-toolchain.toml の 1.100.0 固定。検証では手元の toolchain で
+        # ビルドできるよう、イメージと --ignore-rust-version で緩めている。
+        RUST_IMAGE: ${SPLIT_RUST_IMAGE:-rust:1-bookworm}
+      # compose は dockerfile_inline の ${...} も展開するので、Dockerfile の ARG は $$ で書く
+      dockerfile_inline: |
+        ARG RUST_IMAGE
+        FROM $${RUST_IMAGE} AS build
+        RUN apt-get update \
+            && apt-get install -y --no-install-recommends cmake \
+            && rm -rf /var/lib/apt/lists/*
+        WORKDIR /src/backend-rs
+        COPY Cargo.toml Cargo.lock ./
+        COPY src ./src
+        COPY --from=backend-pkg config.schema.json /src/backend/config.schema.json
+        RUN cargo build --release --locked --ignore-rust-version
+        FROM debian:bookworm-slim
+        COPY --from=build /src/backend-rs/target/release/engawa-backend /usr/local/bin/engawa-backend
+        USER 65534
+        ENTRYPOINT ["engawa-backend"]
+    environment:
+      CHERRYPICK_CONFIG_YML: /etc/engawa/rust.yml
+      CP_WITH_LOG_TIME: '1'
+    volumes:
+      - ../../../contrib/request-splitting/demo/rust.yml:/etc/engawa/rust.yml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # /healthz の直接確認用（upstreamとは別にホストへ出す）
+    ports:
+      - '127.0.0.1:${SPLIT_RUST_PORT:-61901}:3001'
+    cpus: ${SPLIT_RUST_CPUS:-1}
+    mem_limit: ${SPLIT_RUST_MEM:-512m}
+    networks:
+      baseline:
+
+  edge:
+    image: nginx:${SPLIT_NGINX_VERSION:-1.29}-alpine
+    environment:
+      # templates/engawa.conf.template の ${...} に entrypoint の envsubst が入る
+      ENGAWA_NODE_HOST: web
+      ENGAWA_NODE_PORT: '3000'
+      ENGAWA_RUST_HOST: rust
+      ENGAWA_RUST_PORT: '3001'
+    volumes:
+      - ../../../contrib/request-splitting/demo/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../../../contrib/request-splitting/demo/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../../contrib/request-splitting/demo/templates:/etc/nginx/templates:ro
+      - ../../../contrib/request-splitting:/etc/nginx/engawa:ro
+    depends_on:
+      web:
+        condition: service_started
+      rust:
+        condition: service_started
+    ports:
+      - '127.0.0.1:${SPLIT_EDGE_PORT:-61980}:80'
+    cpus: ${SPLIT_EDGE_CPUS:-1}
+    mem_limit: ${SPLIT_EDGE_MEM:-256m}
+    networks:
+      baseline:

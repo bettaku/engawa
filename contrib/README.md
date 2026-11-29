@@ -92,3 +92,11 @@ sudo systemctl reload caddy
 参照: [nginx ACME](https://nginx.org/en/docs/http/ngx_http_acme_module.html)、
 [Caddy reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)、
 [Caddy Automatic HTTPS](https://caddyserver.com/docs/automatic-https)。
+
+## Node版とRust版の振り分け
+
+[request-splitting/](request-splitting/) は、バックエンドのRust移行（計画 §3.1・§9）で
+経路ごとにNode版とRust版へ振り分けるnginx設定の例。上の `nginx.sample.conf` と併用する。
+方式の比較は [docs/adr/0012-request-splitting.md](../docs/adr/0012-request-splitting.md)、
+切り戻し手順とローカル検証は
+[docs/rust-migration/request-splitting.md](../docs/rust-migration/request-splitting.md)。
