@@ -1,0 +1,53 @@
+# RUST-02: web を Rust 版（packages/backend-rs の engawa-backend）に差し替える上書き。
+# Node 版と同じ条件で比べるため、イメージ・起動方法・環境変数だけを差し替える。
+# CPU・メモリの上限、ポート、db/redis への依存、baseline ネットワーク（k6 の TARGET
+# http://web:3000 とエイリアス engawa.baseline.test）、./config のマウントは
+# compose.yml の値をそのまま継承する。
+#
+#   イメージの作成（初回は Rust の依存のビルドが入り時間がかかる）:
+#     docker compose -f compose.yml -f compose.rust.yml build web
+#
+#   run.sh から使うときは BASELINE_COMPOSE_FILES で上書きを効かせる。
+#   結果ファイル名・.env の識別のため BASELINE_TARGET=rust もいっしょに付ける:
+#     BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore small
+#     BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s warm
+#
+# seed には使わない。データの投入は公開APIが必要なので Node 版（上書きなし）で行う。
+# 使い方と判定の注意は README.md「Rust 版を測る」と
+# docs/rust-migration/baseline/README.md の比較手順を参照。
+services:
+  web:
+    image: ${BASELINE_RUST_IMAGE:-engawa-backend-baseline:local}
+    build:
+      # backend-rs は ../../../backend/config.schema.json を include_str! するので、
+      # packages/ を context にし、backend-rs/ と backend/config.schema.json の相対位置を保つ
+      context: ../..
+      dockerfile_inline: |
+        # rust-toolchain.toml の channel（1.100.0）と合わせる。違えばこのタグも更新する
+        FROM rust:1.100.0-bookworm AS build
+        WORKDIR /src/backend-rs
+        # aws-lc-rs の C コードのビルドに cmake と perl が要る
+        RUN apt-get update && apt-get install -y --no-install-recommends cmake perl \
+          && rm -rf /var/lib/apt/lists/*
+        COPY backend-rs/rust-toolchain.toml backend-rs/Cargo.toml backend-rs/Cargo.lock ./
+        COPY backend/config.schema.json /src/backend/config.schema.json
+        # 依存のビルドを先に済ませて層をキャッシュする（src のダミーでパッケージを通す）
+        RUN mkdir src && echo 'fn main() {}' > src/main.rs && echo 'pub fn stub() {}' > src/lib.rs \
+          && cargo build --release --locked && rm -rf src
+        COPY backend-rs/src ./src
+        # ダミーの成果物を、古い mtime のソースが「新鮮」と誤認しないよう touch してから本ビルドする
+        RUN find src -type f -exec touch {} + \
+          && cargo build --release --locked --bin engawa-backend
+
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+          && rm -rf /var/lib/apt/lists/* \
+          && useradd -r -u 991 engawa
+        COPY --from=build /src/backend-rs/target/release/engawa-backend /usr/local/bin/engawa-backend
+        USER 991
+        ENTRYPOINT ["/usr/local/bin/engawa-backend"]
+    environment:
+      # compose.yml で ./config が /cherrypick/.config にマウントされる。
+      # cwd からの .config 探索に頼らず、絶対パスで指定する。
+      # trustProxy・clusterLimit など未対応キーの警告は出るが、検証の既定（warn）では止まらない。
+      CHERRYPICK_CONFIG_YML: /cherrypick/.config/default.yml

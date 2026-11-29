@@ -54,6 +54,8 @@ function post(endpoint, body, name) {
 }
 
 export const ENDPOINTS = {
+	// 動作確認用の最小シナリオ。Rust 版の上書き（compose.rust.yml）で環境が通ることを確かめる。比較の数値には使わない
+	ping: () => post('ping', {}, 'ping'),
 	// RUST-06 の最初の対象。認証情報なしのGETだけをRustへ振り分ける予定
 	emojis_anon: () => http.get(`${TARGET}/api/emojis`, { headers: headers(), tags: { name: 'emojis_anon' } }),
 	meta_anon: () => post('meta', { detail: false }, 'meta_anon'),

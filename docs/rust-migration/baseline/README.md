@@ -2,7 +2,7 @@
 
 作成日: 2026-11-24
 
-状態: 初版。計測の方法と環境、合成負荷での結果2回分をまとめた。§4.2 の前半のシナリオは基準値の候補として使える。§4.3 の現象は未解決。本番のアクセスログによる入口の分布と、SLOの値はまだ決まっていない（[§5](#5-未確定と次の作業)）。
+状態: 初版＋§6（2026-11-29）。計測の方法と環境、合成負荷での結果3回分をまとめた。§4.5（チャート保存の修正後）の匿名の参照は基準値の候補として使える。§4.3 のチャート保存の不具合は #401 で修正済みだが、別の張り付き（プロセスが長く動くほど増える。§4.6）が出ていて、最初に止まる原因は未特定。p95・p99 のぶれの原因も未調査。本番のアクセスログによる入口の分布と、SLOの値はまだ決まっていない（[§5](#5-未確定と次の作業)）。Rust 版と同じ条件で比べる手順は [§6](#6-rust-版との比較手順rust-06-以降) に書いた。
 
 関連: [Rust移行計画](../../RUST_BACKEND_MIGRATION_PLAN.md) §8.3・§12（RUST-02）、[RUST-01 棚卸し](../inventory/README.md) §6.3
 
@@ -14,9 +14,10 @@
 | --- | --- | --- |
 | 再現可能なfixture | [test-baseline/seed.mjs](../../../packages/backend/test-baseline/seed.mjs) と、それで作ったDBのスナップショット | 済み（スナップショット自体はリポジトリに入れない） |
 | 計測条件 | [test-baseline/compose.yml](../../../packages/backend/test-baseline/compose.yml)、[env.example](../../../packages/backend/test-baseline/env.example)、本書§3 | 済み |
-| 対象別 p95 / p99・CPU・RSS・DB負荷 | [test-baseline/run.sh](../../../packages/backend/test-baseline/run.sh) の結果、本書§4 | 合成負荷の初回のみ |
+| 対象別 p95 / p99・CPU・RSS・DB負荷 | [test-baseline/run.sh](../../../packages/backend/test-baseline/run.sh) の結果、本書§4 | 合成負荷（small）。チャート保存の修正後に測り直した（§4.5） |
 | 入口ごとの負荷の分布 | [scripts/rust-baseline/analyze-access-log.mjs](../../../scripts/rust-baseline/analyze-access-log.mjs) の結果 | 集計スクリプトのみ。本番ログ待ち |
 | 確定SLO | 本書§5 | 未確定 |
+| Rust 版との比較手順 | 本書§6、[compose.rust.yml](../../../packages/backend/test-baseline/compose.rust.yml) | 済み（2026-11-29。`ping` での動作確認も済み・§6.5） |
 
 ## 2. 何を測るか
 
@@ -76,7 +77,7 @@
 
 ## 4. 結果
 
-> **注意（2026-11-25 に判明）:** §4.1〜§4.4 の計測は、スナップショットから PostgreSQL だけを戻し、Redis を空のまま始めていた。そのため、ホームタイムラインなどの fan-out の一覧が Redis になく、`htl_auth` は DB へのフォールバック（`enableFanoutTimelineDbFallback`）の経路で測られていた。Redis も戻すように直した後の `htl_auth` 50rps は、DB 実行が 1要求あたり 0.36〜0.41ms で、§4.2 の 5.29ms の1割以下になった。§4.2 の `htl_auth`・`mix` の値と、§4.4 の CPU の内訳は、本番の通常の経路の値ではない。匿名の参照（`emojis_anon`・`meta_anon`・`notes_show_anon`・`users_show_anon`）と `ltl_anon` は fan-out の一覧を使わないので影響は小さいが、Redis のキャッシュが空から始まった点は同じである。基準値はチャートの修正後にすべて取り直す。
+> **注意（2026-11-25 に判明）:** §4.1〜§4.4 の計測は、スナップショットから PostgreSQL だけを戻し、Redis を空のまま始めていた。そのため、ホームタイムラインなどの fan-out の一覧が Redis になく、`htl_auth` は DB へのフォールバック（`enableFanoutTimelineDbFallback`）の経路で測られていた。Redis も戻すように直した後の `htl_auth` 50rps は、DB 実行が 1要求あたり 0.36〜0.41ms で、§4.2 の 5.29ms の1割以下になった。§4.2 の `htl_auth`・`mix` の値と、§4.4 の CPU の内訳は、本番の通常の経路の値ではない。匿名の参照（`emojis_anon`・`meta_anon`・`notes_show_anon`・`users_show_anon`）と `ltl_anon` は fan-out の一覧を使わないので影響は小さいが、Redis のキャッシュが空から始まった点は同じである。基準値はチャートの修正後にすべて取り直す。→ 2026-11-27 に取り直した（§4.5）。
 
 ### 4.1 初回（2026-11-24、合成負荷・small）
 
@@ -175,7 +176,7 @@
 
 「採用/計測」は、疑わしい計測を除いて中央値に使った本数と、測った本数。`emojis_anon` 100rps は build と重なった時間帯の計測で、疑わしい計測として除かれている（測り直していない）。
 
-### 4.3 web が 1コアに張り付いて要求が詰まる現象（原因特定済み・未修正）
+### 4.3 web が 1コアに張り付いて要求が詰まる現象（原因特定済み・#401 で修正済み）
 
 4.1 の `i_auth` 25rps と、4.2 の `htl_auth`・`mix` で起きた。どれも同じ形をしている。
 
@@ -214,7 +215,7 @@
 影響と扱い:
 
 - 本番でも、20分間の認証付きタイムラインの要求の数が数万になれば、HTTP を受けるプロセスが数十秒〜数分止まる。本番のログで「activeUsers」の保存の開始（前の行の時刻）から「Updated」までの時間を見れば、実際に起きているかが分かる。
-- 修正（重複を `Set` で除きながら集計し、件数に比例する処理にする）は Rust 移行とは別の不具合修正として扱う。修正の前後で、Node 版の基準値（特に p99）が変わる。基準値は修正後の版で取り直す。
+- 修正（重複を `Set` で除きながら集計し、件数に比例する処理にする）は Rust 移行とは別の不具合修正として扱う。修正の前後で、Node 版の基準値（特に p99）が変わる。基準値は修正後の版で取り直す。修正は #401 で入り、§4.5 で取り直した。取り直した約2時間では、数分続く張り付きは採用した計測に出なかったが、除いた計測に、チャートの保存で web が少なくとも18秒動いたもの（待機区間）と、チャートの保存とは別に約70秒張り付いたもの（`i_auth` 50rps）があった（§4.5）。前者は修正前の4分半より短い。後者は §4.6 で再現した（プロセスが長く動くほど増える。原因は絞り込み中）。
 - 修正までの計測では、張り付きの印が付いた計測を中央値から除く（§4.2 の方法のまま）。20分ごとの保存に重なった計測は、張り付きの検出で除かれる。
 
 ### 4.4 master の CPU の内訳（`htl_auth` 50rps、10分、起動直後のプロセス）
@@ -234,10 +235,190 @@ idle を除いたサンプルでの割合。**Redis が空で DB へのフォー
 
 この現象は、Rust 移行の比較の前に原因を確かめる。HTTP を1プロセスで受けている以上、そのプロセスを数秒止める処理は、どの入口の応答時間にも出る。Rust 版と比べるとき、この張り付きが Node 版の p99 を決めている可能性がある。
 
+### 4.5 チャート保存の修正後の測り直し（2026-11-27、合成負荷・small）
+
+条件: コミット `99f5a0cf4e`（develop。チャートの保存を件数に比例する処理にした #401 を含む）、規模 small、§3.1 の既定の上限、同じスナップショット（Redis も戻した）。`./run.sh matrix 25 50 100`（約2時間）。50rps と cold は3回、それ以外は1回。web は再起動せず続けて測った。値は §4.2 と同じく、疑わしい計測を除いた中央値で、1回ずつの値は `results/runs.md` に残る。
+
+- **修正前のような、数分続く張り付きは、採用した計測には出なかった。** 採用した計測の web の最大は 0.47 コアだった。ただし、除いた計測に、web が 1コアに約70秒張り付いたものが1本ある（`i_auth` 50rps の3本目。計測の90秒のうち72秒が 0.7 コア超、失敗率 21%、p95 60秒）。この計測のログでは、チャートの保存は `Write skipped` で、原因は未特定（§5）。疑わしい印が付いたのは、この1本と、取りこぼしが 1% を超えた5本だった。この5本は、同じイメージ（`sha256:ecd9ffbf4256…`）で同じ日に測り直し（`results/` のファイル名のコミットは、docs だけが違う `9447b06d61`）、どれも疑わしい印は付かなかった。表の「採用/計測」の 1/2 は、疑わしい1本と測り直した1本のうち、測り直した方を採ったもの（`emojis_anon` 25rps の 1/2 は、起動直後に試し打ちした1本を除いたもの）。§4.2 のように、後半のシナリオほど詰まるという傾向は見られなかった。
+- **Redis を戻したので、`htl_auth` は通常の経路で測れている。**
+
+| commit | 規模 | シナリオ | 到着率 | cache | 採用/計測 | p50 | p95 | p99 | p95の幅 | web CPU ms/要求 | Engawa RSS MiB | DB 実行ms/要求 | DB 文/要求 |
+| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 99f5a0cf4e | small | emojis_anon | 25 | warm | 1/2 | 5.7 | 9.31 | 20.12 |  | 3.1 | 857.9 | 0.86 | 1.01 |
+| 99f5a0cf4e | small | emojis_anon | 50 | cold | 3/3 | 3.6 | 14.76 | 248.14 | 7.1〜18.5 | 2.32 | 751.3 | 0.72 | 1 |
+| 99f5a0cf4e | small | emojis_anon | 50 | warm | 3/3 | 3.39 | 6.01 | 26.9 | 5.8〜6 | 4.07 | 922.5 | 0.69 | 1 |
+| 99f5a0cf4e | small | emojis_anon | 100 | warm | 1/1 | 2.5 | 3.72 | 36.98 |  | 2.98 | 929.4 | 0.56 | 1 |
+| 99f5a0cf4e | small | htl_auth | 25 | warm | 1/1 | 10.57 | 16.83 | 54.28 |  | 6.55 | 994.6 | 0.51 | 12.43 |
+| 99f5a0cf4e | small | htl_auth | 50 | warm | 3/3 | 7.36 | 46.02 | 285.53 | 14.4〜59.7 | 5.68 | 1027.3 | 0.43 | 12.44 |
+| 99f5a0cf4e | small | htl_auth | 100 | warm | 1/1 | 5.55 | 202.14 | 459.91 |  | 4.62 | 1051.9 | 0.32 | 12.44 |
+| 99f5a0cf4e | small | i_auth | 25 | warm | 1/1 | 7.83 | 27.07 | 517.98 |  | 6.46 | 874.3 | 0.19 | 6.05 |
+| 99f5a0cf4e | small | i_auth | 50 | warm | 2/3 | 5.09 | 9.46 | 273.92 | 8.7〜10.3 | 3.01 | 916.65 | 0.11 | 6.01 |
+| 99f5a0cf4e | small | i_auth | 100 | warm | 1/2 | 3.4 | 5.04 | 17.11 |  | 1.1 | 872.4 | 0.07 | 6 |
+| 99f5a0cf4e | small | ltl_anon | 25 | warm | 1/1 | 10.01 | 13.07 | 23.58 |  | 7.14 | 864.9 | 0.33 | 4.01 |
+| 99f5a0cf4e | small | ltl_anon | 50 | warm | 3/3 | 6.89 | 8.88 | 40.06 | 8.9〜10 | 4.58 | 925.6 | 0.24 | 4.01 |
+| 99f5a0cf4e | small | ltl_anon | 100 | warm | 1/1 | 4.99 | 7.44 | 65.5 |  | 3.39 | 984.4 | 0.19 | 4 |
+| 99f5a0cf4e | small | meta_anon | 25 | warm | 1/1 | 2.89 | 4.64 | 8.54 |  | 2.29 | 923.2 | 0.01 | 1.02 |
+| 99f5a0cf4e | small | meta_anon | 50 | warm | 3/3 | 2.35 | 4.05 | 6.05 | 3.9〜4.1 | 1.64 | 734.3 | 0.01 | 1 |
+| 99f5a0cf4e | small | meta_anon | 100 | warm | 1/1 | 1.58 | 2.87 | 5.72 |  | 1.17 | 752.2 | 0 | 1 |
+| 99f5a0cf4e | small | mix | 25 | warm | 1/1 | 9.94 | 23.2 | 85.92 |  | 6.96 | 1031.5 | 0.43 | 8.2 |
+| 99f5a0cf4e | small | mix | 50 | cold | 3/4 | 7.4 | 20.3 | 89.89 | 13.7〜175.3 | 4.56 | 796.5 | 0.31 | 8.15 |
+| 99f5a0cf4e | small | mix | 50 | warm | 3/3 | 7.27 | 39.04 | 201.64 | 23.9〜102.5 | 5.26 | 1032.9 | 0.37 | 8.19 |
+| 99f5a0cf4e | small | mix | 100 | warm | 1/2 | 5.31 | 11.04 | 86.59 |  | 3.09 | 917.4 | 0.2 | 8.18 |
+| 99f5a0cf4e | small | notes_show_anon | 25 | warm | 1/2 | 8.82 | 12.31 | 22.62 |  | 3.83 | 903.2 | 0.18 | 2.09 |
+| 99f5a0cf4e | small | notes_show_anon | 50 | warm | 3/3 | 6.19 | 8.89 | 21.48 | 7.9〜13.8 | 2.72 | 857.9 | 0.13 | 2.05 |
+| 99f5a0cf4e | small | notes_show_anon | 100 | warm | 1/1 | 4.98 | 57.27 | 197.96 |  | 2.92 | 885.7 | 0.15 | 2.04 |
+| 99f5a0cf4e | small | notifications_auth | 25 | warm | 1/2 | 12.09 | 16.41 | 95.59 |  | 8.69 | 942.2 | 0.59 | 25.87 |
+| 99f5a0cf4e | small | users_show_anon | 25 | warm | 1/1 | 6.1 | 11.18 | 18.61 |  | 4.11 | 879.2 | 0.12 | 3.11 |
+| 99f5a0cf4e | small | users_show_anon | 50 | warm | 3/3 | 3.83 | 7.05 | 22.12 | 6.7〜7.1 | 2.8 | 886.1 | 0.08 | 3.06 |
+| 99f5a0cf4e | small | users_show_anon | 100 | warm | 1/1 | 2.69 | 5.05 | 10.09 |  | 1.63 | 881.7 | 0.06 | 3 |
+
+読み方と、まだ調べていない点:
+
+- **`htl_auth` の DB 実行は 0.43ms/要求（50rps）で、§4.2 の 5.29ms の1割以下。** Redis の fan-out の一覧から読む通常の経路になったため。DB 文数は 13.4 から 12.4/要求で、ほとんど変わらない。p50 は 12.97ms から 7.36ms に下がった。web CPU は 5.68ms/要求（§4.2 は 6.09ms）で、同程度。DB を使わなくなっても web の CPU が減らないので、1要求あたりの CPU は、DB の待ちではなく Node 側の処理（ORM の変換など。§4.4）が決めている。
+- **匿名の参照は §4.2 とほぼ同じ。** `emojis_anon` 50rps の warm は web CPU 4.07ms/要求（§4.2 は 4.48）、p95 6.01ms（同 6.24）、DB 0.69ms（同 0.71）。RUST-06 の最初の比較の基準にできる。
+- **p95・p99 のぶれが大きい。** `htl_auth` 50rps は p95 14.4〜59.7ms、p99 190〜484ms。`mix` 50rps の warm は p95 23.9〜102.5ms。この間の web は 0.25〜0.32 コアで、CPU は飽和していない。切り分けたこと:
+  - 計測ごとに web を作り直して `htl_auth` 50rps を3回測ると、p95 43.7〜118ms、p99 257〜359ms（`c4230ed697`）で、ぶれは減らず、むしろ大きかった（作り直した直後は JIT が落ち着いておらず、ウォームアップ20秒では足りない可能性がある）。**計測ごとの再起動は、ぶれの対策にならない。**
+  - 3本中2本は、300ms を超える SQL（TypeORM の遅いクエリのログの閾値）が1本もなかった。長い待ちは、1本のクエリや1回の停止ではなく、1要求で約12文を順に実行する間に 0.1〜0.3秒に積み上がっていると見ているが、確かめていない。
+  - 原因の絞り込みには、イベントループの遅延と、1秒より細かい CPU プロファイルが要る。未実施。
+
+  **§4.1 と同じ理由で、p95・p99 は判定の基準値として使わない。**
+- **cold の web CPU は、実際より小さく出ている可能性が高い。** cold は計測後の待機区間（10秒）の CPU を差し引くが、この値は 0.10〜0.16 コアで、warm の待機（約 0.015 コア）の約10倍ある。起動直後の処理が続いている分を含む。`emojis_anon` 50rps の cold は、差し引かない値が 5.2〜5.6ms/要求、差し引いた値が 2.1〜3.6ms/要求で、実際の値はこの間にある。cold の CPU は比較に使わない。
+- **疑わしい5本は測り直し、どれも取りこぼし 0 だった。** 中央値は、疑わしい1本を除いて測り直した1本を使っている（`mix` 50rps の cold は、元の2本と合わせた3本）。1本ずつなので、p95・p99 のぶれは見えない。
+- **`notifications_auth` 25rps は 8.69ms/要求・25.87 文/要求（1本）。** 最初の1本（14.5ms・25.9 文）とも文数が一致していて、§4.2 の 3.14ms・0.02 文/要求とは大きく違う。§4.2 は Redis が空で、通知が返らなかったためと見ているが、確かめていない。`i/notifications` は、通常の経路で 1要求あたり約26文の SQL を実行する入口である。
+- **`i_auth` 100rps の web CPU は 1.1ms/要求（測り直した1本）。** 最初に 0 と出たのは、計測の前の待機区間（10秒）に web が 1.10 コアで動いていて、差し引く分が計測区間の CPU を超えたため。この待機区間には、チャートの保存の `UPDATE`（1.8秒）が重なっていた。保存は少なくとも18秒続き、計測の最初の約7秒にも重なった（取りこぼし 151 件）。修正前の4分半より短いが、チャートの保存は修正後も web を十数秒止める。`summarize.mjs` は、待機区間に web が 0.5 コア以上動いた計測を疑わしいとするようにした。
+- **cold の `emojis_anon`（50rps）は、web CPU 2.32ms/要求、Engawa RSS 751MiB。** §4.2 の cold（3.51ms、764MiB）と同程度。
+- **Engawa の RSS（master＋worker）は、warm で 730〜1,100MiB、cold で約 750〜780MiB。** §4.1 の 850〜960MiB より幅が広い。
+
+### 4.6 web を再起動せずに続けて流した試験（2026-11-27、soak、合成負荷・small）
+
+条件: コミット `c4230ed697`（修正後の版）、`compose.prof.yml`（`--inspect`・`--trace-gc` 付き）で web を起動し、`./soak.sh 3 50 2m`（全9シナリオ×3周、50rps、各2分、`notifications_auth` は 25rps）。web は再起動せず、約75分。10分ごとに master の CPU プロファイルを取った（`results/soak-20261127-161912/`）。プロファイルの取得（インスペクタ）の分、通常の計測より少し遅い。
+
+張り付き（web が 1コアに10秒以上）の印が付いた計測は、27本のうち4本で、**周を重ねるほど増えた**。
+
+| 周 | 計測 | 張り付き | p95 | p99 | 取りこぼし | 遅いクエリのログ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | （なし） |  |  |  |  |  |
+| 2 | `i_auth` | 18.9秒 | 1,986ms | 5,163ms | 371 | 127 |
+| 3 | `notes_show_anon` | 23.9秒 | 1,545ms | 19,798ms | 806 | 15 |
+| 3 | `htl_auth` | 98.8秒 | 16,649ms | 19,172ms | 2,635 | 397 |
+| 3 | `i_auth` | 42.8秒 | 3,367ms | 19,764ms | 835 | 126 |
+
+1周目（web の起動後の約30分）は、張り付いた計測がなかった。起動の直後に `htl_auth` を3回測った計測（計測ごとに web を作り直した。§4.5）にも、張り付きはなかった。**プロセスが長く動くことが、条件になっている可能性が高い。** 前の §4.3（チャートの保存）の「プロセスが長く動いたことは条件ではなかった」は、チャートの保存の件についてで、この張り付きには当てはまらない。
+
+プロファイルから分かったこと（`prof-report.mjs`、`--busy 0.85`）:
+
+- 張り付いた秒だけに、`sql-highlight`（`getSegments`）が CPU の約6%、`writev` が約5% あった。張り付いていない秒にはほとんどない。張り付いた計測の web のログには、`query is slow` が 100 回以上、約 800KB 出ていた。TypeORM が、300ms を超えたクエリの SQL 全文を色付けして標準出力に書いたもの。
+- 本番の設定では `logging.sql` が無いので、[postgres.ts](../../../packages/backend/src/postgres.ts) の `logger` が `undefined` になり、TypeORM の既定のロガーが使われる。一方、`maxQueryExecutionTime: 300` は常に有効。**本番でも同じ経路が動いているはず**。TypeORM の「クエリ時間」にはイベントループの遅延が入るので、1回止まると、速いクエリまで「遅い」と判定されて、色付けと出力でさらに CPU を使う。**この悪循環は、増幅する要因と見ているが、最初に止まる原因ではない。**
+- GC は、張り付いた秒で CPU の約 13〜15%（そうでない秒は約 6%）。ただし、ヒープは最大 375MB で、上限の 1,120MB に遠く、GC の停止の合計も 120秒のうち 5秒以下だった。**メモリ不足は原因ではない。**
+- 張り付いた秒の残りは、通常の要求の処理（TypeORM の変換、pg の行の解析）。`htl_auth` で張り付いた計測は、web CPU が 10.9ms/要求（通常 4.8）、DB 実行が 2.27ms/要求（通常 0.4）と、1要求あたりの費用も増えていた。
+- 張り付きは、チャートの20分ごとの保存の時刻とは重ならない場合もある（`htl_auth` の 98.8秒は保存の時刻の前後ではない）。ただし、チャートの保存の `update`（[core.ts](../../../packages/backend/src/core/chart/core.ts)）と思われる関数（プロファイル上の名前は `update`）が、`htl_auth` を含む区間の張り付いた秒の CPU の約 3.7% を使っていた。保存の時刻との関係は、確かめていない。
+
+**最初に止まる原因は、まだ特定できていない。** プロファイルは、止まっている間の CPU の使い方は分かるが、何が止めたかは分からない。次に、止まった直前のプロファイルを細かく見るか、イベントループの遅延を記録しながら再現させる。
+
 ## 5. 未確定と次の作業
 
 1. **本番のアクセスログを集計する。** `analyze-access-log.mjs` に数日分（平日と休日を含む）を通し、入口ごとの割合・応答時間・1分単位のピークを得る。出力の `weights.json` を mix シナリオの重みにし、ピークの到着率を計測の到着率に使う。ログの形式が combined に `$request_time` を足したものでなければ、`--format json` を使うか正規表現を足す。
 2. **規模を本番に合わせる。** §3.2。
 3. **SLOを決める。** 1の本番の p95・p99 を出発点に、入口のグループ（匿名参照・認証付き参照・書き込み・連合）ごとに値と観測期間を決める。移行計画 §8.3 の「既存SLO内」はこの値を指す。
-4. **§4.3 のチャート保存の不具合を直し、基準値を取り直す。** 修正は別の PR。修正した版で §4.2 の計測をやり直す。本番のログでも、保存にかかっている時間を確かめる。あわせて、計測ごとに web を再起動するかどうかを決める（再起動すれば各計測の条件はそろうが、長く動かしたときの劣化は別の試験で測る必要がある）。
-5. **RUST-06 の比較の手順を決める。** 同じスナップショットで、Node版と Rust版の `emojis_anon` を同じ到着率で測る。
+4. **§4.5 の残りを片付ける。** チャート保存の修正（#401）後の測り直しは済んだ。残りは、プロセスが長く動くと出る張り付き（§4.6）の、最初に止まる原因の特定（イベントループの遅延を記録しながら `soak.sh` で再現させる）と、本番の journal で `query is slow` が出ているかの確認（出ていれば、本番でも増幅が起きている。`maxQueryExecutionTime` の扱いは別の PR）、p95・p99 のぶれの原因の切り分け（イベントループの遅延と、1秒より細かい CPU プロファイル）、cold の CPU の待機分の扱い（§4.5）（Docker Desktop の影響を避けるには専用の Linux で測る）。本番のログでも、チャートの保存にかかっている時間（「activeUsers」の保存の開始から「Updated」まで）を確かめる。あわせて、計測ごとに web を再起動するかどうかを決める。再起動すれば、プロセスが長く動いて起きる張り付き（§4.6）は避けられるが、p99 のぶれは減らなかった（§4.5）。基準値は、再起動した直後と、長く動かしたプロセスの両方で測る。
+5. **RUST-06 の比較の手順を決める。** 同じスナップショットで、Node版と Rust版の `emojis_anon` を同じ到着率で測る。→ §6 に書いた（2026-11-29）。
+
+## 6. Rust 版との比較手順（RUST-06 以降）
+
+計画 §8.3 の条件（同一 CPU・メモリ上限、同一データ量・要求分布・DB 条件、warm / cold を分ける）で、同じシナリオを Rust 版に流し、§2 の表の指標を比べる。RUST-06 の `GET /api/emojis` の対象シナリオは `emojis_anon`。
+
+### 6.1 仕組み
+
+- [compose.rust.yml](../../../packages/backend/test-baseline/compose.rust.yml) は compose.yml の `web` サービスを engawa-backend（packages/backend-rs）に差し替える上書き。CPU・メモリの上限、ポート、db・redis への依存、baseline ネットワーク（k6 の送り先 `http://web:3000` と `engawa.baseline.test` のエイリアス）、`./config` のマウントは compose.yml の値をそのまま継承するので、§3.1 の条件は自動的にそろう。イメージは compose が `dockerfile_inline` で `packages/` を context にして作る（`engawa-backend-baseline:local`。backend-rs が `backend/config.schema.json` を `include_str!` するため、相対位置を保つ context が要る）。
+- `run.sh` は `BASELINE_COMPOSE_FILES=compose.rust.yml` を渡すと compose に上書きを重ねる。`BASELINE_TARGET=rust` をいっしょに付けると、結果ファイル名に `-rust` が付き、`.env` に `target` と、実際に動いていた web のイメージ名（`imageName`）が残る。`summarize.mjs` の中央値は `imageName` でも集計を分けるので、同じ条件の Node 版と Rust 版が同じ行に混ざらない。
+- スナップショットは両実装で共通。seed は公開APIで投入するので Node 版でしかできない。測る直前に `restore` で、両実装とも同じ `snapshots/<規模>` に戻す。
+- 設定ファイルは Node 版と同じ `./config/default.yml`（コンテナ内 `/cherrypick/.config/default.yml`）。`trustProxy`・`clusterLimit` など Rust 版が未対応のキーは起動時に警告が出るが止まらない（`CHERRYPICK_CONFIG_VALIDATION` の既定 warn）。
+- `wait_healthy`（`/healthz`）、cold の再起動、sampler、`.procs.tsv`、`.web.log`、`pg_stat_statements` の集計は、サービス名が `web` のままなのでそのまま使える。`.web.log` は JSON 形式の構造化ログになる。
+- 並べて同時に動かす方式は取らない。同じ db・redis・CPU を共有するため、同時起動は片方の条件を変えてしまう。restore → 片実装の計測 → restore → もう片方、の順に逐次で行う。
+
+### 6.2 手順
+
+前提: `./run.sh seed small`（上書きなし）が済んでいて、`snapshots/small.*` がある。`.env` の上限は両実装で同じものを使う（変えない）。
+
+```sh
+cd packages/backend/test-baseline
+
+# 1. Rust 版のイメージを作る（初回は Rust の依存のビルドが入る）
+docker compose -f compose.yml -f compose.rust.yml build web
+
+# 2. Rust 版: スナップショットを戻し、web を engawa-backend で起動して測る
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore small
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s warm   # 計3回
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 25 60s warm
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 100 60s warm
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s cold   # 計3回
+
+# 3. Node 版（基準値）: 上書きを付けず、同じスナップショットから戻して同じことを測る
+./run.sh restore small
+./run.sh measure emojis_anon 50 60s warm   # 計3回
+./run.sh measure emojis_anon 25 60s warm
+./run.sh measure emojis_anon 100 60s warm
+./run.sh measure emojis_anon 50 60s cold   # 計3回
+
+# 4. まとめ。imageName の違う行どうしを見比べる
+node summarize.mjs --table results   # results/summary.md（中央値）と runs.md（1回ずつ）
+```
+
+基準値を §4.2 の既存の値から流用するのではなく、比較の直前に同じマシンで Node 版も測り直す（環境差・時差を消すため。matrix と同じく main rate の 50rps は3回、他の到着率は1回でよい）。`.env` の `imageName` で、各計測がどちらの実装のものかを確認する。
+
+### 6.3 比べる指標
+
+| 指標 | Node 版 | Rust 版 |
+| --- | --- | --- |
+| web CPU ms/要求 | web コンテナの CPU 時間 − 待機分 ÷ 成功要求 | 同じ（cgroup の取り方は変わらない） |
+| Engawa RSS | `Engawa (master)` + `Engawa (worker)` の RSS | `engawa-backend` 1プロセスの RSS |
+| web anon 最大 | コンテナ全体（`pnpm run` 起動ラッパー約250MiB を含む） | コンテナ全体（実質 `engawa-backend` のみ） |
+| DB 実行ms/要求 | `pg_stat_statements` 上位40文 ÷ 成功要求 | 同じ（SQLx の文も同じ集計に入る） |
+| p50・p95・p99・失敗率・取りこぼし | k6 | 同じ |
+
+- RSS の比較は **Engawa RSS**（サーバーのプロセスだけ）で行う。`web anon 最大` はコンテナ全体なので、Node 版では `pnpm run` の起動ラッパー約250MiB が含まれる。ラッパーは Node 版の配布方法の費用として `web anon 最大` の列で併記し、Engawa RSS の比較には混ぜない。Rust 版にはラッパーがないため、`web anon 最大` どうしの比較はこの分だけ Rust 側に有利に見える。
+- CPU も `web CPU ms/要求` はコンテナ全体（Node 版は master＋worker＋ラッパー）の値。ラッパーは起動を中継するだけでほぼ CPU を使わないので実害は小さいが、気になるときは `.procs.tsv` と `.samples.tsv` で内訳を確かめる。
+- DB 実行ms/要求は文の形が実装ごとに違う（TypeORM と SQLx）が、`pg_stat_statements` の集計は文ごとの実行時間なのでそのまま比べられる。差が出たら `.pgss.tsv` で文の内容を見る。
+- Rust 版にはこの段階ではレート制限が無い。k6 が送る `X-Forwarded-For` の分散は Node 版のレート制限対策なので、Rust 版では無関係（送っていても害はない）。逆に、Node 版でレート制限にかかるような到着率は、片方だけ 429 になるので比較に使えない。
+
+### 6.4 判定の注意
+
+- **macOS の Docker Desktop では同じ条件でも p95・p99 が数倍ぶれる**（§4.1）。比較に使う値は同じ条件を3回以上測った中央値にする。両実装とも同じマシンで、間をあけずに実行する。
+- **疑わしい計測は中央値から除く**（web が1コアに10秒以上張り付き・取りこぼし/失敗が1%超。`suspect` が付き `summary.md` でも除かれる）。張り付きの検出は CPU 使用率だけを見ているので、Rust 版で負荷に応じて正しく1コアを使い切った計測にも印が付くことがある。除く前に p99・取りこぼしと `.web.log` / `.samples.tsv` を見て、応答が止まる「張り付き」（CPU は1コアのまま応答が数秒〜数十秒遅れる）か、実際の飽和かを区別する。
+- **cold の CPU は計測後の待機区間を差し引く**（計測前の待機区間には起動処理が入るため）。ただし §4.5 のとおり、Node 版ではこの差し引きが大きすぎて、cold の CPU は比較に使えない。cold は p95・p99・RSS だけを比べ、CPU は warm どうしで比べる。Rust 版は起動処理が軽いので cold の CPU は warm に近い値になるはずで、大きく違う場合は差し引き方を疑う。
+- **§4.3 のチャート保存と §4.6 の張り付きは Node 版の現象。** チャート保存は #401 で短くなったが、修正後も web を十数秒止める（§4.5）。`emojis_anon` 単体では activeUsersChart のバッファは増えないが、同じ web プロセスで認証付きタイムラインの計測を先に流していると、20分ごとの保存に重なることがある。また、web を長く動かすほど張り付きが増える（§4.6）。Node 版は計測の前に web を作り直し（cold、または `docker compose up -d --force-recreate web`）、Node 側の p99 がこれらに支配されていないかを `.samples.tsv` で確かめる。
+- **到着率が上がるほど web CPU ms/要求が下がる傾向がある**（§4.1）。CPU の比較も同じ到着率どうしで行う。
+- **RUST-06 時点の Rust 版は `/api/emojis` 以外の `/api/*` を 404 で返す。** `emojis_anon` 以外のシナリオ（`mix` を含む）は全失敗で比較にならない。比較は対象エンドポイントの実装ごとに行う。
+- 結果を残すときは、§4 と同じく環境（コミット・規模・ホスト・Docker Desktop の割当）と日付を添える。`.env` にも入っているが、表に転記するときは `imageName` も併記する。
+
+### 6.5 動作確認（/api/ping）
+
+比較の前に、`ping` シナリオで環境が Rust 版でも通ることを一度確かめる（数値は参考で、比較には使わない）。
+
+```sh
+# 最小の fixture でよい（ping は fixture の中身を参照しない。seed 済みならこの3行は飛ばす）
+mkdir -p fixture
+[ -f fixture/fixture.json ] || echo '{"users":[]}' > fixture/fixture.json
+[ -f fixture/scale ] || echo unknown > fixture/scale
+
+docker compose -f compose.yml -f compose.rust.yml up -d db redis
+docker compose -f compose.yml -f compose.rust.yml up -d web
+docker exec "$(docker compose -f compose.yml -f compose.rust.yml ps -q db)" \
+  psql -U engawa -d engawa -qc 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
+
+# 先に直接 pong を確かめる（{"pong": ...} が返ればサーバー自体は通っている）
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:${BASELINE_WEB_PORT:-61900}/api/ping"
+
+# 計測パイプライン全体を通す
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure ping 10 30s warm
+```
+
+`results/*-ping-10rps-warm-rust.*` ができ、`pong` が返っていれば、イメージのビルド・設定・依存への接続・k6・sampler・集計まで全部通っている。
+
+**実行結果（2026-11-29）**: 上の手順のとおりに通った。macOS の Docker Desktop、Rust 版は `rust:1.100.0-bookworm` でビルドした `engawa-backend-baseline:local`、DB は空（`restore` していない）。
+
+- `POST /api/ping` は `{"pong": ...}` 200、`/healthz` は 200。起動ログに `trustProxy`・`clusterLimit` などの未対応キーの警告が出たが止まらなかった
+- `./run.sh measure ping 10 30s warm` は 301 要求、失敗0、取りこぼし0。p95 1.81ms、p99 2.85ms、web CPU 0.646 ms/要求、Engawa RSS 12.4MiB（数値は参考で、比較には使わない）
+- `.env` に `target=rust` と `imageName=engawa-backend-baseline:local` が残り、`.procs.tsv` には `engawa-backend` の1プロセスだけが出た
+
+初回はイメージのビルドが通らなかった。ビルドの作業ディレクトリが `/src/backend-rs` なので、成果物は `/src/backend-rs/target/release/` にできるが、`/src/target/release/` からコピーしていた。直してある。

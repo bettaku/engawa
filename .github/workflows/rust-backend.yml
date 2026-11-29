@@ -37,7 +37,16 @@ jobs:
             exit 0
           fi
           base="${{ github.event.pull_request.base.sha }}"
-          if git diff --quiet "$base" -- packages/backend-rs packages/backend/config.schema.json .github/workflows/rust-backend.yml; then
+          # RUST-04: 共通の契約・fixture（test/fixtures/contract、contract-*系の試験・adapter）と
+          # 実行口の設定もRust版が満たす契約の一部なので、変更があれば重い処理を動かす（移行計画§8.1）
+          if git diff --quiet "$base" -- \
+              packages/backend-rs \
+              packages/backend/config.schema.json \
+              .github/workflows/rust-backend.yml \
+              packages/backend/vitest.config.e2e.ts \
+              'packages/backend/test/fixtures/contract' \
+              'packages/backend/test/e2e/contract-*' \
+              'packages/backend/test/misc/contract*'; then
             echo "rust=false" >> "$GITHUB_OUTPUT"
           else
             echo "rust=true" >> "$GITHUB_OUTPUT"

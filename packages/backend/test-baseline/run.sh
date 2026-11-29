@@ -8,6 +8,9 @@
 #   ./run.sh measure SCENARIO RATE [DURATION] [warm|cold]
 #   ./run.sh matrix [RATES...]          全シナリオを複数の到着率で計測する
 #   ./run.sh down                       止めてボリュームを消す
+#
+#   BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust を付けると、
+#   web を Rust 版（packages/backend-rs）に差し替えて測る（README.md「Rust 版を測る」）
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,11 +18,15 @@ cd "$(dirname "$0")"
 [ -f .env ] && set -a && . ./.env && set +a
 
 COMPOSE=(docker compose -f compose.yml)
+# compose.yml に重ねる上書きファイル（空白区切り）。Rust 版の計測は BASELINE_COMPOSE_FILES=compose.rust.yml
+for f in ${BASELINE_COMPOSE_FILES:-}; do COMPOSE+=(-f "$f"); done
 REPO_ROOT=$(git rev-parse --show-toplevel)
 SHA=$(git rev-parse --short HEAD)
 IMAGE=${BASELINE_WEB_IMAGE:-engawa-baseline:local}
 export BASELINE_WEB_IMAGE=$IMAGE
 SAMPLE_INTERVAL=${BASELINE_SAMPLE_INTERVAL:-1}
+# 実装の識別子。結果ファイル名（node 以外のとき）と .env に残る。Rust 版は BASELINE_TARGET=rust
+TARGET=${BASELINE_TARGET:-node}
 
 IDLE_SECONDS=${BASELINE_IDLE_SECONDS:-10}
 
@@ -122,6 +129,7 @@ cmd_measure() {
 	local scenario=$1 rate=$2 duration=${3:-60s} cache=${4:-warm}
 	local scale; scale=$(cat fixture/scale 2>/dev/null || echo unknown)
 	local name="${SHA}-${scale}-${scenario}-${rate}rps-${cache}"
+	[ "$TARGET" = node ] || name="${name}-${TARGET}"
 	# 同じ条件の繰り返しは上書きせず、-2, -3 ... を付けて残す
 	if [ -e "results/${name}.json" ]; then
 		local n=2
@@ -191,7 +199,10 @@ cmd_measure() {
 
 	{
 		echo "commit=$SHA"
-		echo "image=$(docker image inspect "$IMAGE" --format '{{.Id}}')"
+		# 動いている web コンテナのイメージを記録する（上書きで Rust 版に差し替えたときも正しく残る）
+		echo "image=$(docker inspect "$web" --format '{{.Image}}' 2>/dev/null || docker image inspect "$IMAGE" --format '{{.Id}}')"
+		echo "imageName=$(docker inspect "$web" --format '{{.Config.Image}}' 2>/dev/null || echo "$IMAGE")"
+		echo "target=$TARGET"
 		echo "scale=$scale"
 		echo "cache=$cache"
 		echo "webCpus=${BASELINE_WEB_CPUS:-2}"
@@ -241,5 +252,5 @@ case "${1:-}" in
 	measure) shift; cmd_measure "$@" ;;
 	matrix) shift; cmd_matrix "$@" ;;
 	down) shift; cmd_down ;;
-	*) sed -n '3,11p' "$0"; exit 1 ;;
+	*) sed -n '3,13p' "$0"; exit 1 ;;
 esac

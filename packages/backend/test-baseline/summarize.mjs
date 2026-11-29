@@ -88,13 +88,19 @@ async function summarizeOne(prefix) {
 			return { rssMiB: round(Number(rss) / 1024, 1), peakMiB: round(Number(hwm) / 1024, 1), cmd: cmd.trim() };
 		}).sort((a, b) => b.rssMiB - a.rssMiB);
 	} catch { /* 古い結果にはない */ }
-	const engawaRssMiB = processes ? round(processes.filter(p => p.cmd.startsWith('Engawa')).reduce((a, p) => a + p.rssMiB, 0), 1) : null;
+	// Node版は `Engawa (master)` / `Engawa (worker)`、Rust版は `engawa-backend` 1プロセス
+	const engawaRssMiB = processes ? round(processes.filter(p => p.cmd.startsWith('Engawa') || p.cmd.includes('engawa-backend')).reduce((a, p) => a + p.rssMiB, 0), 1) : null;
 
 	// 疑わしい計測。判定や比較に使う前に、ログ（.web.log）と samples を確かめる
 	const suspect = [];
 	if (containers.web.singleCorePinnedSec >= 10) suspect.push(`web pinned at 1 core for ${containers.web.singleCorePinnedSec}s`);
 	if (k6.total.droppedIterations > k6.total.reqs * 0.01) suspect.push(`dropped ${k6.total.droppedIterations} (>1%)`);
 	if ((k6.total.failedRate ?? 0) > 0.01) suspect.push(`failed ${round(k6.total.failedRate * 100, 2)}%`);
+	// 待機区間に web が 1コア近く動いていた（チャートの保存など）と、待機分の差し引きが計測区間の CPU を超えて 0 になる。
+	// 2026-11-27 の i_auth 100rps で、待機区間が 1.10 コアになり、web CPU が 0 と出た
+	for (const [label, v] of [['before', containers.web.idleCoresBefore], ['after', containers.web.idleCoresAfter]]) {
+		if (v != null && v >= 0.5) suspect.push(`web busy ${v} cores in the idle window (${label})`);
+	}
 
 	const d = k6.total.durationMs ?? {};
 	const out = {
@@ -137,33 +143,34 @@ async function table(dir) {
 
 	// 1回ずつの値
 	const runLines = [
-		'| 計測 | シナリオ | 到着率 | cache | 成功 | 失敗率 | 取りこぼし | p50 | p95 | p99 | web CPU ms/要求 | web cores | Engawa RSS MiB | DB 実行ms/要求 | DB 文/要求 | 疑わしい点 |',
-		'| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+		'| 計測 | image | シナリオ | 到着率 | cache | 成功 | 失敗率 | 取りこぼし | p50 | p95 | p99 | web CPU ms/要求 | web cores | Engawa RSS MiB | DB 実行ms/要求 | DB 文/要求 | 疑わしい点 |',
+		'| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
 	];
 	for (const r of runs) {
-		runLines.push(`| ${r.run} | ${r.scenario} | ${r.targetRps} | ${r.env.cache} | ${r.requests.ok} | ${round((r.requests.failedRate ?? 0) * 100, 2)}% | ${r.requests.dropped} | ${r.latencyMs.p50} | ${r.latencyMs.p95} | ${r.latencyMs.p99} | ${r.containers.web.cpuMsPerOkReq} | ${r.containers.web.cores} | ${r.engawaRssMiB ?? ''} | ${r.db.execMsPerOkReq} | ${r.db.callsPerOkReq} | ${(r.suspect ?? []).join('; ')} |`);
+		runLines.push(`| ${r.run} | ${r.env.imageName ?? ''} | ${r.scenario} | ${r.targetRps} | ${r.env.cache} | ${r.requests.ok} | ${round((r.requests.failedRate ?? 0) * 100, 2)}% | ${r.requests.dropped} | ${r.latencyMs.p50} | ${r.latencyMs.p95} | ${r.latencyMs.p99} | ${r.containers.web.cpuMsPerOkReq} | ${r.containers.web.cores} | ${r.engawaRssMiB ?? ''} | ${r.db.execMsPerOkReq} | ${r.db.callsPerOkReq} | ${(r.suspect ?? []).join('; ')} |`);
 	}
 	await writeFile(join(dir, 'runs.md'), `${runLines.join('\n')}\n`);
 
-	// 条件ごとの中央値。疑わしい計測（suspect）は除き、除いた数を残す
+	// 条件ごとの中央値。疑わしい計測（suspect）は除き、除いた数を残す。
+	// imageName（動いていた web のイメージ）もキーに含めるので、Node版とRust版の計測が同じ行に混ざらない
 	const groups = new Map();
 	for (const r of runs) {
-		const key = [r.env.commit, r.env.scale, r.scenario, r.targetRps, r.env.cache].join('|');
+		const key = [r.env.commit, r.env.scale, r.scenario, r.targetRps, r.env.cache, r.env.imageName ?? ''].join('|');
 		if (!groups.has(key)) groups.set(key, []);
 		groups.get(key).push(r);
 	}
 	const lines = [
-		'| commit | 規模 | シナリオ | 到着率 | cache | 採用/計測 | p50 | p95 | p99 | p95の幅 | web CPU ms/要求 | Engawa RSS MiB | DB 実行ms/要求 | DB 文/要求 |',
-		'| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |',
+		'| commit | image | 規模 | シナリオ | 到着率 | cache | 採用/計測 | p50 | p95 | p99 | p95の幅 | web CPU ms/要求 | Engawa RSS MiB | DB 実行ms/要求 | DB 文/要求 |',
+		'| --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |',
 	];
 	for (const [key, rs] of groups) {
-		const [commit, scale, scenario, rate, cache] = key.split('|');
+		const [commit, scale, scenario, rate, cache, imageName] = key.split('|');
 		const ok = rs.filter(r => (r.suspect ?? []).length === 0);
 		const use = ok.length > 0 ? ok : [];
 		const m = (f) => round(median(use.map(f)), 2);
 		const p95s = use.map(r => r.latencyMs.p95).filter(x => x != null);
 		const range = p95s.length > 1 ? `${round(Math.min(...p95s), 1)}〜${round(Math.max(...p95s), 1)}` : '';
-		lines.push(`| ${commit} | ${scale} | ${scenario} | ${rate} | ${cache} | ${use.length}/${rs.length} | ${m(r => r.latencyMs.p50) ?? ''} | ${m(r => r.latencyMs.p95) ?? ''} | ${m(r => r.latencyMs.p99) ?? ''} | ${range} | ${m(r => r.containers.web.cpuMsPerOkReq) ?? ''} | ${m(r => r.engawaRssMiB) ?? ''} | ${m(r => r.db.execMsPerOkReq) ?? ''} | ${m(r => r.db.callsPerOkReq) ?? ''} |`);
+		lines.push(`| ${commit} | ${imageName} | ${scale} | ${scenario} | ${rate} | ${cache} | ${use.length}/${rs.length} | ${m(r => r.latencyMs.p50) ?? ''} | ${m(r => r.latencyMs.p95) ?? ''} | ${m(r => r.latencyMs.p99) ?? ''} | ${range} | ${m(r => r.containers.web.cpuMsPerOkReq) ?? ''} | ${m(r => r.engawaRssMiB) ?? ''} | ${m(r => r.db.execMsPerOkReq) ?? ''} | ${m(r => r.db.callsPerOkReq) ?? ''} |`);
 	}
 	await writeFile(join(dir, 'summary.md'), `${lines.join('\n')}\n`);
 	console.log(lines.join('\n'));
