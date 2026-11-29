@@ -1,0 +1,2 @@
+# Cargo.lock はコミットしない（README の「備考」）。依存の版は Cargo.toml の = で固定する
+Cargo.lock

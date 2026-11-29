@@ -1,0 +1,60 @@
+{
+	"$comment": "RUST-04: Rust版への実行口を確かめるためのfixture。今のRust版が応答できる/api/ping・未知エンドポイントの要求だけ。pongは実行ごとに変わるので recorded:false でapi.jsonとexpectだけを見る。DB行・tokenを使う要求は含まない（認証はRust版にまだない）",
+	"cases": [
+		{
+			"id": "ping/post",
+			"name": "POSTはpongを返す",
+			"request": { "method": "POST", "path": "ping", "body": {}, "auth": "none" },
+			"recorded": false,
+			"expect": { "status": 200 }
+		},
+		{
+			"id": "ping/put",
+			"name": "PUTも処理する（Node版はfastify.all）",
+			"request": { "method": "PUT", "path": "ping", "body": {}, "auth": "none" },
+			"apiJson": false,
+			"recorded": false,
+			"expect": { "status": 200 }
+		},
+		{
+			"id": "ping/get",
+			"name": "GETはallowGetがないので405",
+			"request": { "method": "GET", "path": "ping", "auth": "none" },
+			"apiJson": false,
+			"recorded": false,
+			"expect": { "status": 405, "code": "METHOD_NOT_ALLOWED" }
+		},
+		{
+			"id": "ping/post/no-body",
+			"name": "本文なしはINVALID_PARAM（引数がオブジェクトでない）",
+			"request": { "method": "POST", "path": "ping", "auth": "none" },
+			"recorded": false,
+			"expect": { "status": 400, "code": "INVALID_PARAM" }
+		},
+		{
+			"id": "ping/post/invalid-json",
+			"name": "壊れたJSONはINVALID_REQUEST",
+			"request": { "method": "POST", "path": "ping", "rawBody": "{broken", "contentType": "application/json", "auth": "none" },
+			"recorded": false,
+			"expect": { "status": 400, "code": "INVALID_REQUEST" }
+		},
+		{
+			"id": "ping/post/text-plain",
+			"name": "JSONでないContent-Type（Node版は415、Rust版は本文を読まずINVALID_PARAM）",
+			"request": { "method": "POST", "path": "ping", "rawBody": "{}", "contentType": "text/plain", "auth": "none" },
+			"recorded": false,
+			"expect": [
+				{ "status": 415, "code": "UNSUPPORTED_MEDIA_TYPE" },
+				{ "status": 400, "code": "INVALID_PARAM" }
+			]
+		},
+		{
+			"id": "api/unknown",
+			"name": "未知のエンドポイントは404",
+			"request": { "method": "POST", "path": "contract-no-such-endpoint", "body": {}, "auth": "none" },
+			"apiJson": false,
+			"recorded": false,
+			"expect": { "status": 404, "code": "UNKNOWN_API_ENDPOINT" }
+		}
+	]
+}
