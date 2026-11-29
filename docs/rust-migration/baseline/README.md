@@ -2,7 +2,7 @@
 
 作成日: 2026-11-24
 
-状態: 初版。計測の方法と環境、合成負荷での結果3回分をまとめた。§4.5（チャート保存の修正後）の匿名の参照は基準値の候補として使える。§4.3 のチャート保存の不具合は #401 で修正済みだが、別の張り付き（プロセスが長く動くほど増える。§4.6）が出ていて、最初に止まる原因は未特定。p95・p99 のぶれの原因も未調査。本番のアクセスログによる入口の分布と、SLOの値はまだ決まっていない（[§5](#5-未確定と次の作業)）。
+状態: 初版＋§6（2026-11-29）。計測の方法と環境、合成負荷での結果3回分をまとめた。§4.5（チャート保存の修正後）の匿名の参照は基準値の候補として使える。§4.3 のチャート保存の不具合は #401 で修正済みだが、別の張り付き（プロセスが長く動くほど増える。§4.6）が出ていて、最初に止まる原因は未特定。p95・p99 のぶれの原因も未調査。本番のアクセスログによる入口の分布と、SLOの値はまだ決まっていない（[§5](#5-未確定と次の作業)）。Rust 版と同じ条件で比べる手順は [§6](#6-rust-版との比較手順rust-06-以降) に書いた。
 
 関連: [Rust移行計画](../../RUST_BACKEND_MIGRATION_PLAN.md) §8.3・§12（RUST-02）、[RUST-01 棚卸し](../inventory/README.md) §6.3
 
@@ -17,6 +17,7 @@
 | 対象別 p95 / p99・CPU・RSS・DB負荷 | [test-baseline/run.sh](../../../packages/backend/test-baseline/run.sh) の結果、本書§4 | 合成負荷（small）。チャート保存の修正後に測り直した（§4.5） |
 | 入口ごとの負荷の分布 | [scripts/rust-baseline/analyze-access-log.mjs](../../../scripts/rust-baseline/analyze-access-log.mjs) の結果 | 集計スクリプトのみ。本番ログ待ち |
 | 確定SLO | 本書§5 | 未確定 |
+| Rust 版との比較手順 | 本書§6、[compose.rust.yml](../../../packages/backend/test-baseline/compose.rust.yml) | 済み（2026-11-29。`ping` での動作確認も済み・§6.5） |
 
 ## 2. 何を測るか
 
@@ -320,4 +321,104 @@ idle を除いたサンプルでの割合。**Redis が空で DB へのフォー
 2. **規模を本番に合わせる。** §3.2。
 3. **SLOを決める。** 1の本番の p95・p99 を出発点に、入口のグループ（匿名参照・認証付き参照・書き込み・連合）ごとに値と観測期間を決める。移行計画 §8.3 の「既存SLO内」はこの値を指す。
 4. **§4.5 の残りを片付ける。** チャート保存の修正（#401）後の測り直しは済んだ。残りは、プロセスが長く動くと出る張り付き（§4.6）の、最初に止まる原因の特定（イベントループの遅延を記録しながら `soak.sh` で再現させる）と、本番の journal で `query is slow` が出ているかの確認（出ていれば、本番でも増幅が起きている。`maxQueryExecutionTime` の扱いは別の PR）、p95・p99 のぶれの原因の切り分け（イベントループの遅延と、1秒より細かい CPU プロファイル）、cold の CPU の待機分の扱い（§4.5）（Docker Desktop の影響を避けるには専用の Linux で測る）。本番のログでも、チャートの保存にかかっている時間（「activeUsers」の保存の開始から「Updated」まで）を確かめる。あわせて、計測ごとに web を再起動するかどうかを決める。再起動すれば、プロセスが長く動いて起きる張り付き（§4.6）は避けられるが、p99 のぶれは減らなかった（§4.5）。基準値は、再起動した直後と、長く動かしたプロセスの両方で測る。
-5. **RUST-06 の比較の手順を決める。** 同じスナップショットで、Node版と Rust版の `emojis_anon` を同じ到着率で測る。
+5. **RUST-06 の比較の手順を決める。** 同じスナップショットで、Node版と Rust版の `emojis_anon` を同じ到着率で測る。→ §6 に書いた（2026-11-29）。
+
+## 6. Rust 版との比較手順（RUST-06 以降）
+
+計画 §8.3 の条件（同一 CPU・メモリ上限、同一データ量・要求分布・DB 条件、warm / cold を分ける）で、同じシナリオを Rust 版に流し、§2 の表の指標を比べる。RUST-06 の `GET /api/emojis` の対象シナリオは `emojis_anon`。
+
+### 6.1 仕組み
+
+- [compose.rust.yml](../../../packages/backend/test-baseline/compose.rust.yml) は compose.yml の `web` サービスを engawa-backend（packages/backend-rs）に差し替える上書き。CPU・メモリの上限、ポート、db・redis への依存、baseline ネットワーク（k6 の送り先 `http://web:3000` と `engawa.baseline.test` のエイリアス）、`./config` のマウントは compose.yml の値をそのまま継承するので、§3.1 の条件は自動的にそろう。イメージは compose が `dockerfile_inline` で `packages/` を context にして作る（`engawa-backend-baseline:local`。backend-rs が `backend/config.schema.json` を `include_str!` するため、相対位置を保つ context が要る）。
+- `run.sh` は `BASELINE_COMPOSE_FILES=compose.rust.yml` を渡すと compose に上書きを重ねる。`BASELINE_TARGET=rust` をいっしょに付けると、結果ファイル名に `-rust` が付き、`.env` に `target` と、実際に動いていた web のイメージ名（`imageName`）が残る。`summarize.mjs` の中央値は `imageName` でも集計を分けるので、同じ条件の Node 版と Rust 版が同じ行に混ざらない。
+- スナップショットは両実装で共通。seed は公開APIで投入するので Node 版でしかできない。測る直前に `restore` で、両実装とも同じ `snapshots/<規模>` に戻す。
+- 設定ファイルは Node 版と同じ `./config/default.yml`（コンテナ内 `/cherrypick/.config/default.yml`）。`trustProxy`・`clusterLimit` など Rust 版が未対応のキーは起動時に警告が出るが止まらない（`CHERRYPICK_CONFIG_VALIDATION` の既定 warn）。
+- `wait_healthy`（`/healthz`）、cold の再起動、sampler、`.procs.tsv`、`.web.log`、`pg_stat_statements` の集計は、サービス名が `web` のままなのでそのまま使える。`.web.log` は JSON 形式の構造化ログになる。
+- 並べて同時に動かす方式は取らない。同じ db・redis・CPU を共有するため、同時起動は片方の条件を変えてしまう。restore → 片実装の計測 → restore → もう片方、の順に逐次で行う。
+
+### 6.2 手順
+
+前提: `./run.sh seed small`（上書きなし）が済んでいて、`snapshots/small.*` がある。`.env` の上限は両実装で同じものを使う（変えない）。
+
+```sh
+cd packages/backend/test-baseline
+
+# 1. Rust 版のイメージを作る（初回は Rust の依存のビルドが入る）
+docker compose -f compose.yml -f compose.rust.yml build web
+
+# 2. Rust 版: スナップショットを戻し、web を engawa-backend で起動して測る
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore small
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s warm   # 計3回
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 25 60s warm
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 100 60s warm
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s cold   # 計3回
+
+# 3. Node 版（基準値）: 上書きを付けず、同じスナップショットから戻して同じことを測る
+./run.sh restore small
+./run.sh measure emojis_anon 50 60s warm   # 計3回
+./run.sh measure emojis_anon 25 60s warm
+./run.sh measure emojis_anon 100 60s warm
+./run.sh measure emojis_anon 50 60s cold   # 計3回
+
+# 4. まとめ。imageName の違う行どうしを見比べる
+node summarize.mjs --table results   # results/summary.md（中央値）と runs.md（1回ずつ）
+```
+
+基準値を §4.2 の既存の値から流用するのではなく、比較の直前に同じマシンで Node 版も測り直す（環境差・時差を消すため。matrix と同じく main rate の 50rps は3回、他の到着率は1回でよい）。`.env` の `imageName` で、各計測がどちらの実装のものかを確認する。
+
+### 6.3 比べる指標
+
+| 指標 | Node 版 | Rust 版 |
+| --- | --- | --- |
+| web CPU ms/要求 | web コンテナの CPU 時間 − 待機分 ÷ 成功要求 | 同じ（cgroup の取り方は変わらない） |
+| Engawa RSS | `Engawa (master)` + `Engawa (worker)` の RSS | `engawa-backend` 1プロセスの RSS |
+| web anon 最大 | コンテナ全体（`pnpm run` 起動ラッパー約250MiB を含む） | コンテナ全体（実質 `engawa-backend` のみ） |
+| DB 実行ms/要求 | `pg_stat_statements` 上位40文 ÷ 成功要求 | 同じ（SQLx の文も同じ集計に入る） |
+| p50・p95・p99・失敗率・取りこぼし | k6 | 同じ |
+
+- RSS の比較は **Engawa RSS**（サーバーのプロセスだけ）で行う。`web anon 最大` はコンテナ全体なので、Node 版では `pnpm run` の起動ラッパー約250MiB が含まれる。ラッパーは Node 版の配布方法の費用として `web anon 最大` の列で併記し、Engawa RSS の比較には混ぜない。Rust 版にはラッパーがないため、`web anon 最大` どうしの比較はこの分だけ Rust 側に有利に見える。
+- CPU も `web CPU ms/要求` はコンテナ全体（Node 版は master＋worker＋ラッパー）の値。ラッパーは起動を中継するだけでほぼ CPU を使わないので実害は小さいが、気になるときは `.procs.tsv` と `.samples.tsv` で内訳を確かめる。
+- DB 実行ms/要求は文の形が実装ごとに違う（TypeORM と SQLx）が、`pg_stat_statements` の集計は文ごとの実行時間なのでそのまま比べられる。差が出たら `.pgss.tsv` で文の内容を見る。
+- Rust 版にはこの段階ではレート制限が無い。k6 が送る `X-Forwarded-For` の分散は Node 版のレート制限対策なので、Rust 版では無関係（送っていても害はない）。逆に、Node 版でレート制限にかかるような到着率は、片方だけ 429 になるので比較に使えない。
+
+### 6.4 判定の注意
+
+- **macOS の Docker Desktop では同じ条件でも p95・p99 が数倍ぶれる**（§4.1）。比較に使う値は同じ条件を3回以上測った中央値にする。両実装とも同じマシンで、間をあけずに実行する。
+- **疑わしい計測は中央値から除く**（web が1コアに10秒以上張り付き・取りこぼし/失敗が1%超。`suspect` が付き `summary.md` でも除かれる）。張り付きの検出は CPU 使用率だけを見ているので、Rust 版で負荷に応じて正しく1コアを使い切った計測にも印が付くことがある。除く前に p99・取りこぼしと `.web.log` / `.samples.tsv` を見て、応答が止まる「張り付き」（CPU は1コアのまま応答が数秒〜数十秒遅れる）か、実際の飽和かを区別する。
+- **cold の CPU は計測後の待機区間を差し引く**（計測前の待機区間には起動処理が入るため）。ただし §4.5 のとおり、Node 版ではこの差し引きが大きすぎて、cold の CPU は比較に使えない。cold は p95・p99・RSS だけを比べ、CPU は warm どうしで比べる。Rust 版は起動処理が軽いので cold の CPU は warm に近い値になるはずで、大きく違う場合は差し引き方を疑う。
+- **§4.3 のチャート保存と §4.6 の張り付きは Node 版の現象。** チャート保存は #401 で短くなったが、修正後も web を十数秒止める（§4.5）。`emojis_anon` 単体では activeUsersChart のバッファは増えないが、同じ web プロセスで認証付きタイムラインの計測を先に流していると、20分ごとの保存に重なることがある。また、web を長く動かすほど張り付きが増える（§4.6）。Node 版は計測の前に web を作り直し（cold、または `docker compose up -d --force-recreate web`）、Node 側の p99 がこれらに支配されていないかを `.samples.tsv` で確かめる。
+- **到着率が上がるほど web CPU ms/要求が下がる傾向がある**（§4.1）。CPU の比較も同じ到着率どうしで行う。
+- **RUST-06 時点の Rust 版は `/api/emojis` 以外の `/api/*` を 404 で返す。** `emojis_anon` 以外のシナリオ（`mix` を含む）は全失敗で比較にならない。比較は対象エンドポイントの実装ごとに行う。
+- 結果を残すときは、§4 と同じく環境（コミット・規模・ホスト・Docker Desktop の割当）と日付を添える。`.env` にも入っているが、表に転記するときは `imageName` も併記する。
+
+### 6.5 動作確認（/api/ping）
+
+比較の前に、`ping` シナリオで環境が Rust 版でも通ることを一度確かめる（数値は参考で、比較には使わない）。
+
+```sh
+# 最小の fixture でよい（ping は fixture の中身を参照しない。seed 済みならこの3行は飛ばす）
+mkdir -p fixture
+[ -f fixture/fixture.json ] || echo '{"users":[]}' > fixture/fixture.json
+[ -f fixture/scale ] || echo unknown > fixture/scale
+
+docker compose -f compose.yml -f compose.rust.yml up -d db redis
+docker compose -f compose.yml -f compose.rust.yml up -d web
+docker exec "$(docker compose -f compose.yml -f compose.rust.yml ps -q db)" \
+  psql -U engawa -d engawa -qc 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
+
+# 先に直接 pong を確かめる（{"pong": ...} が返ればサーバー自体は通っている）
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:${BASELINE_WEB_PORT:-61900}/api/ping"
+
+# 計測パイプライン全体を通す
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure ping 10 30s warm
+```
+
+`results/*-ping-10rps-warm-rust.*` ができ、`pong` が返っていれば、イメージのビルド・設定・依存への接続・k6・sampler・集計まで全部通っている。
+
+**実行結果（2026-11-29）**: 上の手順のとおりに通った。macOS の Docker Desktop、Rust 版は `rust:1.100.0-bookworm` でビルドした `engawa-backend-baseline:local`、DB は空（`restore` していない）。
+
+- `POST /api/ping` は `{"pong": ...}` 200、`/healthz` は 200。起動ログに `trustProxy`・`clusterLimit` などの未対応キーの警告が出たが止まらなかった
+- `./run.sh measure ping 10 30s warm` は 301 要求、失敗0、取りこぼし0。p95 1.81ms、p99 2.85ms、web CPU 0.646 ms/要求、Engawa RSS 12.4MiB（数値は参考で、比較には使わない）
+- `.env` に `target=rust` と `imageName=engawa-backend-baseline:local` が残り、`.procs.tsv` には `engawa-backend` の1プロセスだけが出た
+
+初回はイメージのビルドが通らなかった。ビルドの作業ディレクトリが `/src/backend-rs` なので、成果物は `/src/backend-rs/target/release/` にできるが、`/src/target/release/` からコピーしていた。直してある。

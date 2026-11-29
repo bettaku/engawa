@@ -1,0 +1,8 @@
+# packages/ を context にするビルド（test-baseline/compose.rust.yml）用
+**/node_modules
+**/target
+**/built
+**/.env
+backend/test-baseline/results
+backend/test-baseline/snapshots
+backend/test-baseline/fixture
