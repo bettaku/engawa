@@ -39,6 +39,7 @@ cp env.example .env           # 必要なら上限を変える
 | `i_auth` | `POST /api/i` | 認証付きの自分の情報 |
 | `notifications_auth` | `POST /api/i/notifications` | 認証付きの通知 |
 | `mix` | 上の重み付き混合 | 重みは `fixture/weights.json`（本番ログから作る）。なければ仮の重み |
+| `ping` | `POST /api/ping`（`{}`） | 動作確認用。環境が通ることを確かめるためのもので、比較の数値には使わない |
 
 到着率は固定する（constant-arrival-rate）。サーバーが遅くなっても要求の数は減らず、処理しきれない分は「取りこぼし（dropped）」として出る。取りこぼしが出た計測は、その到着率でサーバーが飽和したことを示す。
 
@@ -64,9 +65,33 @@ SELECT (SELECT count(*) FROM "user" WHERE host IS NULL) AS local_users,
        (SELECT count(*) FROM emoji WHERE host IS NULL) AS local_emojis;
 ```
 
+## Rust 版を測る（compose.rust.yml）
+
+[compose.rust.yml](compose.rust.yml) は `web` サービスを [packages/backend-rs](../../backend-rs/) の engawa-backend に差し替える上書き。CPU・メモリの上限、ポート、db・redis への依存、baseline ネットワーク（k6 の送り先 `http://web:3000` と `engawa.baseline.test` のエイリアス）、`./config` のマウントは compose.yml の値をそのまま継承するので、計測条件は Node 版とそろう。
+
+比較の手順と判定の注意は [docs/rust-migration/baseline/README.md](../../../docs/rust-migration/baseline/README.md) の「Rust 版との比較手順」を参照する。
+
+```sh
+# イメージを作る（Rust の依存のビルドが入る。初回は時間がかかる）
+docker compose -f compose.yml -f compose.rust.yml build web
+
+# run.sh からは BASELINE_COMPOSE_FILES で上書きを効かせ、BASELINE_TARGET で識別子を付ける
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore small
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s warm
+```
+
+- **seed は必ず上書きなし（Node 版）で行う。** Rust 版はまだ公開APIを持たず、投入に使う API が無い。スナップショットは共通で、両実装とも同じ `snapshots/<規模>` から戻す。
+- `.env`（run.sh が読む）に `BASELINE_COMPOSE_FILES` と `BASELINE_TARGET` を書いておくと、毎回の指定を省ける。実装を切り替えるときは .env も切り替える。
+- `BASELINE_TARGET` は結果ファイル名の末尾（`...-rust`）と `.env` の `target` に残る。既定は `node` で、付けないときのファイル名は今までどおり。
+- `.env` の `imageName` に、実際に動いていた web コンテナのイメージ名が残る（`engawa-baseline:local` か `engawa-backend-baseline:local` かで、どちらを測ったかが分かる）。`summary.md` の中央値はこの値でも集計を分けるので、同じ条件の Node 版と Rust 版が同じ行に混ざらない。
+- Rust 版が読む設定ファイルは Node 版と同じ `./config/default.yml`（コンテナ内 `/cherrypick/.config/default.yml`）。`trustProxy`・`clusterLimit`・`setupPassword` など、Rust 版がまだ対応していないキーは起動時に警告が出るが止まらない（`CHERRYPICK_CONFIG_VALIDATION` の既定は warn）。
+- Rust 版は1プロセス（pnpm の起動ラッパーや別プロセスの worker は無い）。`Engawa RSS` は `.procs.tsv` の `engawa-backend` の RSS。比較は Engawa RSS の列で行い、起動ラッパーを含むコンテナ全体は `web anon 最大` で併記する（「指標の定義」を参照）。
+- `compose.rust.yml` の `dockerfile_inline` には Docker Compose v2.17 以降が要る。古い場合は中身を Dockerfile として切り出し、`build.dockerfile` で指す。
+- **動作確認**: `./run.sh measure ping 10 30s warm`。fixture が無くても `fixture/fixture.json` に `{"users":[]}` を置けば動く（`ping` は fixture の中身を参照しない）。`pg_stat_statements` の集計のため、db で `CREATE EXTENSION IF NOT EXISTS pg_stat_statements` を先に実行しておく（`restore` を通れば入っている）。
+
 ## 結果のファイル
 
-`results/<commit>-<規模>-<シナリオ>-<到着率>rps-<cache>.*`
+`results/<commit>-<規模>-<シナリオ>-<到着率>rps-<cache>[-<target>].*`（`BASELINE_TARGET` が `node` 以外のときだけ `-<target>` が付く。Rust 版は `-rust`）
 
 | ファイル | 中身 |
 | --- | --- |
@@ -78,7 +103,7 @@ SELECT (SELECT count(*) FROM "user" WHERE host IS NULL) AS local_users,
 | `.pgss.tsv` | 計測区間の `pg_stat_statements` 上位40文 |
 
 同じ条件で2回目以降を測ると、名前の末尾に `-2`、`-3` … が付く。
-| `.env` | コミット、イメージ、上限、ホスト |
+| `.env` | コミット、web コンテナのイメージ（`image`・`imageName`）、`target`、上限、ホスト |
 
 `results/` と `snapshots/` は git に入れない。残す結果は docs 側に転記する。
 
@@ -86,7 +111,7 @@ SELECT (SELECT count(*) FROM "user" WHERE host IS NULL) AS local_users,
 
 - **web CPU ms/要求**: 計測区間の web コンテナの CPU 時間から、直前10秒の待機時の CPU 使用率×区間長を引き、成功した要求数で割る。移行計画 §8.3 の「CPU / 成功要求」。
 - **web anon 最大**: 計測区間の cgroup `memory.stat` の `anon` の最大。ページキャッシュを含まない、プロセスの RSS に近い値。コンテナ全体なので、`pnpm run` の起動ラッパー（2プロセスで約250MiB）も含む。
-- **Engawa RSS**: `.procs.tsv` のうち `Engawa (master)` と `Engawa (worker)` の RSS の合計。Rust 版と比べるときはこちらを使う（起動ラッパーの分は Node 版の配布方法の費用として別に記す）。
+- **Engawa RSS**: `.procs.tsv` のうち `Engawa (master)` と `Engawa (worker)` の RSS の合計（Rust 版では `engawa-backend` 1プロセス）。Rust 版と比べるときはこちらを使う（Node 版の `pnpm run` 起動ラッパー約250MiB は Node 版の配布方法の費用として別に記す。Rust 版にはラッパーが無い）。
 - **DB 実行ms/要求**: `pg_stat_statements` の上位40文の実行時間の合計を成功要求数で割る（下限値）。
 - **cold**: web・db・redis を再起動した直後に、ウォームアップなしで測る。待機時の CPU は計測後の10秒の区間から取る。
 - **疑わしい計測**: web が 1コアに張り付いた秒数の合計が10秒以上、取りこぼしが1%超、失敗が1%超のどれか。`summary.md` の中央値からは除く。原因を追うときは、その計測の `.web.log` と `.samples.tsv` を見る。
