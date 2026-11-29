@@ -20,7 +20,7 @@ export type ContractCase = {
 	id: string;
 	name: string;
 	request: {
-		method: 'GET' | 'POST';
+		method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 		path: string;
 		query?: Record<string, string>;
 		body?: Record<string, unknown>;
@@ -30,6 +30,18 @@ export type ContractCase = {
 	};
 	/** falseならapi.jsonで応答を検査しない（api.jsonに載らない要求） */
 	apiJson?: boolean;
+	/** falseならresponses.jsonへの記録・比較をしない（実行ごとに値が変わる要求用）。既定はtrue */
+	recorded?: boolean;
+	/** 記録した応答がなくても行える最小限の検査。新しいtargetを試す段階や、recorded: falseの要求に使う。配列ならどれか1つに合えばよい（実装間で応答が違う要求を1つのfixtureで試すとき用） */
+	expect?: ContractExpect | ContractExpect[];
+};
+
+/** expectの最小限の検査。詳しい内容はresponses.jsonの記録とapi.jsonの照合で固定する */
+export type ContractExpect = {
+	/** 応答のステータス */
+	status?: number;
+	/** エラー応答のerror.code */
+	code?: string;
 };
 
 export type ContractTokens = {
@@ -61,11 +73,29 @@ export const RECORDED_HEADERS = [
 	'access-control-allow-origin',
 ] as const;
 
+/** 要求のauthが必要とするtoken。tokenの要らないauthはnull（adapterが必ず用意するとは限らない） */
+export function requiredToken(auth: ContractAuth): keyof ContractTokens | null {
+	switch (auth) {
+		case 'native':
+		case 'native-param':
+		case 'native-lowercase': return 'native';
+		case 'app': return 'app';
+		case 'suspended': return 'suspended';
+		default: return null;
+	}
+}
+
+function tokenOrThrow(tokens: Partial<ContractTokens>, key: keyof ContractTokens): string {
+	const value = tokens[key];
+	if (value == null) throw new Error(`the contract target did not prepare a '${key}' token`);
+	return value;
+}
+
 /**
  * 契約の要求を送り、記録する形にして返す
  * @param baseUrl サーバーの起点（例: http://127.0.0.1:61812/）
  */
-export async function performContractCase(baseUrl: string, c: ContractCase, tokens: ContractTokens): Promise<RecordedResponse> {
+export async function performContractCase(baseUrl: string, c: ContractCase, tokens: Partial<ContractTokens>): Promise<RecordedResponse> {
 	const { request } = c;
 	const headers: Record<string, string> = {};
 	const query: Record<string, string> = { ...request.query };
@@ -73,16 +103,16 @@ export async function performContractCase(baseUrl: string, c: ContractCase, toke
 
 	switch (request.auth) {
 		case 'none': break;
-		case 'native': headers.Authorization = `Bearer ${tokens.native}`; break;
-		case 'native-lowercase': headers.Authorization = `bearer ${tokens.native}`; break;
-		case 'app': headers.Authorization = `Bearer ${tokens.app}`; break;
-		case 'suspended': headers.Authorization = `Bearer ${tokens.suspended}`; break;
+		case 'native': headers.Authorization = `Bearer ${tokenOrThrow(tokens, 'native')}`; break;
+		case 'native-lowercase': headers.Authorization = `bearer ${tokenOrThrow(tokens, 'native')}`; break;
+		case 'app': headers.Authorization = `Bearer ${tokenOrThrow(tokens, 'app')}`; break;
+		case 'suspended': headers.Authorization = `Bearer ${tokenOrThrow(tokens, 'suspended')}`; break;
 		case 'invalid': headers.Authorization = 'Bearer no-such-token'; break;
 		case 'native-param':
 			if (request.method === 'GET') {
-				query.i = tokens.native;
+				query.i = tokenOrThrow(tokens, 'native');
 			} else {
-				bodyParams = { ...bodyParams, i: tokens.native };
+				bodyParams = { ...bodyParams, i: tokenOrThrow(tokens, 'native') };
 			}
 			break;
 		case 'non-string-param':
@@ -121,6 +151,34 @@ export async function performContractCase(baseUrl: string, c: ContractCase, toke
 	}
 
 	return { status: res.status, headers: recordedHeaders, body: parsed };
+}
+
+/**
+ * expectの検査。違反を返す。expectのない要求は常に空。
+ * expectが配列のときはどれか1つに合えばよい（実装間で応答が違う要求用）
+ */
+export function checkExpect(c: ContractCase, res: RecordedResponse): string[] {
+	const expect = c.expect;
+	if (expect == null) return [];
+
+	const alternatives = Array.isArray(expect) ? expect : [expect];
+	const results = alternatives.map(e => checkExpectOne(e, res));
+	if (results.some(r => r.length === 0)) return [];
+	return alternatives.map((e, i) => `${JSON.stringify(e)}: ${results[i].join('; ')}`);
+}
+
+function checkExpectOne(expect: ContractExpect, res: RecordedResponse): string[] {
+	const violations: string[] = [];
+	if (expect.status != null && res.status !== expect.status) {
+		violations.push(`status ${res.status} (expected ${expect.status})`);
+	}
+	if (expect.code != null) {
+		const code = (res.body as { error?: { code?: unknown } } | null)?.error?.code;
+		if (code !== expect.code) {
+			violations.push(`error.code ${JSON.stringify(code)} (expected ${expect.code})`);
+		}
+	}
+	return violations;
 }
 
 type JsonSchema = {

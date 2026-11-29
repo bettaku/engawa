@@ -1,0 +1,4 @@
+executions.jsonl
+results.json
+*.sock
+Cargo.lock
