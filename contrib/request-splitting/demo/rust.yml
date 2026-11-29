@@ -1,0 +1,20 @@
+# compose.split.yml デモ用の engawa-backend（Rust版）設定。
+# baseline の config/default.yml と同じ db / redis を指し、
+# Node版（3000）と区別するため 3001 で待ち受ける。
+# コンテナ内では CHERRYPICK_CONFIG_YML=/etc/engawa/rust.yml で読む。
+
+url: http://engawa.baseline.test:3000/
+port: 3001
+
+db:
+  host: db
+  port: 5432
+  db: engawa
+  user: engawa
+  pass: engawa
+
+redis:
+  host: redis
+  port: 6379
+
+id: aidx
