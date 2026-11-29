@@ -1,0 +1,131 @@
+# RUST-04 E2Eの起動・fixture依存の分離（adapter）
+
+作成日: 2026-11-29
+
+状態: 実装済み。契約試験（`test/e2e/contract-*.ts`）を、接続先URLだけを受け取る検証と、実装固有の準備処理（adapter）に分けた。同じ検証をNode.js版と、起動済みの外部サーバー（Rust版を含む）に向けられる。
+
+関連: [Rust移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §8.1・§12（RUST-04）、[RUST-03 契約fixture](./contract/README.md)、[packages/backend-rs](../../packages/backend-rs/README.md)
+
+## 1. どこが実装固有だったか（分離前の依存）
+
+`test/e2e/contract-emojis.ts` と `test/misc/contract.ts` が、Node.js版の起動・TypeORM・環境制御に依存していた場所。分離後の扱いを併記する。
+
+| 依存 | 場所 | 種別 | 分離後 |
+| --- | --- | --- | --- |
+| サーバー起動 | `vitest.config.e2e.ts` の `globalSetup: ./built-test/entry.js` → `test-server/entry.ts`（NestFactory + `ServerService.launch`、制御口は `port + 1000`） | Node.js固有 | node targetの前提。`CONTRACT_BASE_URL`指定時はglobalSetupごと切る |
+| 接続先URL | `port`（`test/utils.ts` → `loadConfig()` の `config.port`） | Node.js設定 | `ContractPrepared.baseUrl` |
+| スキーマ作成・DBリセット | `test/vitest.setup.ts` の `initTestDb(false)`（`dropSchema` + `synchronize`） | TypeORM | node targetの前提（vitestのsetupFiles）。外部実行では動かさない |
+| 環境制御（runtime.testの切替） | `sendEnvResetRequest` / `setRuntimeTestOption` → `POST :port+1000/runtime(-reset)`（`test-server/entry.ts`） | Node.js固有 | 契約試験では使っていない。外部実行口では未対応（§6） |
+| fixture（emoji行）の投入 | `db.getRepository(MiEmoji).insert(seed.emojis)`（`initTestDb(true)` で借りた接続） | TypeORM（DBレベル） | `ContractPrepareRequest.seed` → adapterが解釈。`sql` preparerは`CONTRACT_DATABASE_URL`へ同じ行を入れる |
+| ユーザー・tokenの用意 | `signup`（`POST /api/signup`）×3、`admin/suspend-user`、`miauth/gen-token` | APIレベル（エンドポイントがあれば実装非依存。Rust版にはまだない） | `needed`として要求 → node adapterは従来どおり、`api` preparerは対象サーバーのAPI、`module` preparerは任意処理 |
+| `access_token.lastUsedAt` の検査 | `db.getRepository(MiAccessToken)` | TypeORM（DBレベル） | `ContractProbes.tokenLastUsedAt`（reset/read）。targetが提供しなければテストをskip |
+| 要求の送信・記録の形 | `performContractCase`（`fetch` + `RECORDED_HEADERS`） | なし（公開HTTPのみ） | 変更なし（`test/misc/contract.ts`） |
+| api.jsonとの照合 | `checkAgainstApiJson` / `checkSchema` | なし | 変更なし |
+| 比較対象の応答 | `test/fixtures/contract/<name>/responses.json` | なし（Node.js版で記録した契約が正） | 変更なし |
+
+## 2. 構成
+
+検証側（実装に依存しない）と、実装固有のadapterに分かれる。
+
+| ファイル | 役割 |
+| --- | --- |
+| `test/misc/contract.ts` | 要求の送り方（`performContractCase`）、記録ヘッダー、`checkAgainstApiJson`、`checkExpect`。実装に依存しない |
+| `test/misc/contract-suite.ts` | `contractSuite()`。fixtureの読み込み結果（`cases`・`expected`・`seed`）を受け、prepare → 全caseを実行 → 比較・出力を行うdescribe。実装に依存しない |
+| `test/misc/contract-target.ts` | `ContractTarget` / `ContractPrepared` / `ContractProbes` の型と、`resolveContractTarget()`（`CONTRACT_BASE_URL`でnode/externalを選択） |
+| `test/misc/contract-node.ts` | node adapter。既存の準備処理（`initTestDb`で借りた接続へのseed、API経由のユーザー作成、`MiAccessToken` probe）を包む |
+| `test/misc/contract-external.ts` | external adapter。起動済みサーバーへ向ける。準備は `CONTRACT_PREPARE` の preparer に委譲 |
+| `test/e2e/contract-emojis.ts` | emojis fixtureの定義 + fixture固有の追加テスト（`lastUsedAt`） |
+| `test/e2e/contract-ping.ts` | ping fixture（Rust版への実行口の確認用） |
+| `test/fixtures/contract/<name>/` | `cases.json`（必須）、`seed.json`・`responses.json`（あれば） |
+
+検証側が見るのは `ContractPrepared`（`baseUrl`・`tokens`・`probes`・`close`）だけ。起動方法・fixture投入・tokenの作り方は `prepare()` の中に閉じている。
+
+### 2.1 cases.jsonの項目（RUST-04での追加分）
+
+- `request.method`: `GET`/`POST`/`PUT`/`PATCH`/`DELETE`（Node版は`fastify.all`で複数メソッドを処理するため拡張）
+- `recorded: false`: responses.jsonへの記録・比較をしない。応答が実行ごとに変わる要求（`/api/ping`の`pong`など）に使う。`apiJson`と`expect`の検査は行う
+- `expect: { status?, code? }`: 記録した応答がなくても行える最小限の検査。新しいtargetを試す段階（記録をまだ取っていない）や`recorded: false`の要求に使う。`code`は`error.code`を比較する。配列にするとどれか1つに合えばよい（実装間で応答が違う要求を1つのfixtureで試すとき用。例: `ping/post/text-plain`はNode版415・Rust版400）
+
+### 2.2 環境変数
+
+| 変数 | 意味 |
+| --- | --- |
+| `CONTRACT_BASE_URL` | あればexternal target。起動済みサーバーのURL（例: `http://127.0.0.1:61812/`）。このときvitestのglobalSetup・setupFilesは動かない（Node.js版テストサーバーもDBリセットもしない） |
+| `CONTRACT_PREPARE` | 準備手段。カンマ区切りで順に適用。`none`（既定）・`sql`・`api`・`<path>.mjs`（module preparer） |
+| `CONTRACT_DATABASE_URL` | `sql` preparerの接続先（`postgres://...`）。seedの行を挿入し、DB検査probeを用意する。`dropSchema`/`synchronize`はしない |
+| `CONTRACT_UPDATE=1` | 比較せず応答をresponses.jsonに書き直す。CIでは使えない。記録はNode.js版で行う（responses.jsonはNode版が記録した契約） |
+| `CONTRACT_OUTPUT_DIR` | 比較結果にかかわらず実際の応答を `<name>.json` として書く（CI成果物） |
+
+## 3. 使い方
+
+### 3.1 Node.js版（既存どおり）
+
+```sh
+pnpm --filter backend build && pnpm --filter backend build:test
+pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts   # 29件（27要求+2テスト）
+```
+
+`CONTRACT_BASE_URL`を指定しなければ、これまでと同じ globalSetup（`built-test/entry.js`がテストサーバーを起動）とsetupFiles（`vitest.setup.ts`がスキーマ作成・環境リセット）で動く。node adapterは従来の準備処理をそのまま呼ぶ。
+
+### 3.2 外部サーバー（Rust版）への実行口
+
+`CONTRACT_BASE_URL`を指定すると、vitestはglobalSetup・setupFilesを動かさず、対象も`test/e2e/contract-*.ts`だけになる（他のE2Eはテストサーバー前提のため実行しない）。サーバーの起動・DB/Redisの用意は呼び出す側が行う。
+
+```sh
+# 前提: DB（postgres:15）とRedis（redis:7）を起動し、Rust版を動かす
+docker compose -f packages/backend/test/compose.yml up -d
+cd packages/backend-rs && cargo run --locked          # .config/test.yml を読み、:61812 で待つ
+
+# 別ターミナルで実行口を向ける
+CONTRACT_BASE_URL=http://127.0.0.1:61812/ \
+  pnpm --filter backend vitest:e2e test/e2e/contract-ping.ts
+```
+
+現状のRust版は`/api/ping`・`/healthz`・404だけを返すので、確認できるのはping fixture（`test/e2e/contract-ping.ts`、7要求）。emojis fixtureをRust版に向けると要求は404になり、契約との差分として失敗する（Rust版にemojisが無い＝正しい差分）。
+
+```sh
+# responses.jsonと同じ比較は emojis をRust版が実装したあとで（RUST-06）。
+# seedだけDBへ入れたい場合:
+CONTRACT_BASE_URL=http://127.0.0.1:61812/ \
+CONTRACT_PREPARE=sql \
+CONTRACT_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
+  pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts
+```
+
+### 3.3 preparer（準備手段の差し込み口）
+
+`CONTRACT_PREPARE`はカンマ区切りで順に適用する。
+
+- `none`（既定）: 何もしない。`tokens`は空なので、tokenを使う要求は`skip`になる（理由を表示）
+- `sql`: `CONTRACT_DATABASE_URL`のDBに`seed.emojis`を挿入し、`tokenLastUsedAt` probeを用意する。`pg`ドライバで直接SQLを投げる（seed.jsonのキーはDBの列名そのまま）。スキーマ作成・削除はしない（マイグレーション済みDBを借りる）。**ユーザー・tokenのSQL投入は未対応**
+- `api`: 対象サーバー自身の`signup`・`admin/suspend-user`・`miauth/gen-token`でtokenを作る。先頭のsignupが`meta.rootUserId`になるため新しいDBが前提。Rust版にこれらのAPIが来ればそのまま使える
+- `<path>.mjs`: 任意モジュール。`export async function prepare(req)` を実装する。`req`は `{ name, baseUrl, seed, tokens }`、戻り値は `{ tokens?, probes?, close? } | undefined`。解決は実行時のカレントディレクトリ基準（`pnpm --filter backend`なら`packages/backend`）
+
+```js
+// 例: contract-prepare.mjs
+export async function prepare({ baseUrl, seed, tokens }) {
+	// 独自のseed投入・token発行・プロセス起動など
+	return { tokens: { native: '...' } };
+}
+```
+
+## 4. 検証側に残ったNode.js固有のもの
+
+external targetでも、vitest自体と`test/misc/`は`packages/backend`のリポジトリ内で動く前提（`api.json`を読むため）。ただし`src/`は読まない。`src/postgres.ts`の`entities`を読むと`@/config.js`を通して`loadConfig()`が要るので、`sql` preparerは`pg`ドライバで直接SQLを投げる（seed.jsonのキーがDBの列名と一致している前提。`Emoji.ts`の`@Entity('emoji')`参照）。server起動・`test/utils.ts`（`loadConfig`）はnode adapterだけが使う。
+
+## 5. CIのpaths条件
+
+- `.github/workflows/test-backend.yml`: `pull_request`/`push`の`paths`に`packages/backend-rs/**`を追加。Rustだけを変えたPRでも契約・互換チェック（Node.js版E2Eのcontract-*を含む）が起動する（移行計画§8.1）
+- `.github/workflows/rust-backend.yml`: `detect-changes`に共通の契約・fixtureの配置先を追加した
+  - `packages/backend/test/fixtures/contract`（cases/seed/responses）
+  - `packages/backend/test/e2e/contract-*`（fixtureごとの試験）
+  - `packages/backend/test/misc/contract*`（要求・照合・adapter・suite）
+  - `packages/backend/vitest.config.e2e.ts`（実行口の設定）
+
+## 6. 未対応
+
+- **TOTP再利用・レート制限・private IP遮断の互換性**（移行計画§8.2）: 範囲外。このadapterでは検証しない
+- **ユーザー・tokenのSQL投入**: `sql` preparerは行データ（`seed.emojis`）のみ。ユーザー・凍結・access_tokenの行をSQLで作るのは別作業（`api`か`module` preparerを使う）
+- **環境制御の実行口**: `setRuntimeTestOption`/`sendEnvResetRequest`（`:port+1000/runtime`）はNode.js版テストサーバー固有。Rust版に相当する制御口はない
+- **WebSocket・`/streaming`の契約**: この分離の対象にしていない。external targetから`/streaming`へ繋ぐ経路は今後の作業
+- **外部実行の`CONTRACT_UPDATE`**: responses.jsonはNode.js版が記録した契約なので、外部targetで更新する用途はない（できなくはないが、契約の正を書き換えるので注意）

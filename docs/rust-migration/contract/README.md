@@ -111,11 +111,11 @@ CONTRACT_UPDATE=1 pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts
 
 ### 段階2: 実装に依存しない実行口（RUST-04）
 
-E2Eの起動とfixtureの投入を分ける。案は次のとおり。
+済み。[e2e-adapter.md](../e2e-adapter.md)を参照。検証側は接続先URLだけを受け取り、起動・fixture投入・tokenの用意はadapter（`ContractTarget`）が包む。
 
 - `CONTRACT_BASE_URL`を指定したら、テストサーバーを起動せず、そのURLへ要求を送る。
-- seed.jsonの投入とtokenの用意を、DBへの直接の書き込みにする（ユーザー・token・凍結もSQLで作る）。今はsignupと管理APIで作っているため、Rust版だけでは準備できない。
-- 比較・照合（[contract.ts](../../../packages/backend/test/misc/contract.ts)）はすでに実装に依存しない。
+- seed.jsonの投入は`CONTRACT_PREPARE=sql`でDBへの直接の書き込みにできる。ユーザー・token・凍結のSQLでの作成は未対応（`api`/`module` preparerを使う）。
+- 比較・照合（[contract.ts](../../../packages/backend/test/misc/contract.ts)）は実装に依存しない。応答が実行ごとに変わる要求は`recorded: false`で記録・比較を外せ、`expect`で最小限の検査ができる。
 
 ### 段階3: Node.jsとRustの両方で比較（RUST-06）
 
