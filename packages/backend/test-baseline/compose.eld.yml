@@ -1,0 +1,15 @@
+# 調査用の上書き。master のイベントループ遅延を1秒ごとに記録する。
+# compose.prof.yml に重ねて使う（張り付きが最初に大きくなった時刻をプロファイルと突き合わせるため）。
+#   docker compose -f compose.yml -f compose.prof.yml -f compose.eld.yml up -d web
+#   ./soak.sh 3 50 2m
+# 行は `ELD\t{...}` で web の標準出力に出る（docker logs に混ざる。遅いクエリや chart の保存のログと
+# 同じ流れなので、.web.log でそのまま時刻を突き合わせられる）。集計は eld-report.mjs。
+#
+# NODE_OPTIONS はコンテナ内のすべての node プロセスに効くので、event-loop-delay.mjs の側で
+# master（built/boot/entry.js で、cluster の worker ではない）だけが記録するように絞っている。
+services:
+  web:
+    environment:
+      NODE_OPTIONS: '--import /baseline/event-loop-delay.mjs'
+    volumes:
+      - ./event-loop-delay.mjs:/baseline/event-loop-delay.mjs:ro

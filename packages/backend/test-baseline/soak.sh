@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # RUST-02: web を再起動せずに全シナリオを繰り返し流し、その間 master の CPU プロファイルを10分ごとに取る。
-# 長く動いたプロセスでだけ起きる張り付き（docs/rust-migration/baseline/README.md §4.3）を再現させるための試験。
+# 長く動いたプロセスでだけ起きる張り付き（docs/rust-migration/baseline/README.md §4.6）を再現させるための試験。
 #
-# 前提: web が compose.prof.yml（インスペクタ付き）で起動していること。
-#   docker compose -f compose.yml -f compose.prof.yml up -d web
+# 前提: web が compose.prof.yml（インスペクタ付き）と compose.eld.yml（イベントループ遅延の記録）で起動していること。
+#   docker compose -f compose.yml -f compose.prof.yml -f compose.eld.yml up -d web
 #
 #   ./soak.sh [CYCLES=3] [RATE=50] [DURATION=2m]
 #
-# 結果: results/soak-<開始時刻>/ にプロファイル（chunk-N.cpuprofile）と、各計測の結果（results/ に通常どおり）。
+# 結果: results/soak-<開始時刻>/ にプロファイル（chunk-N.cpuprofile）と、web のログのうち
+# 遅延・遅いクエリ・chart の保存の行（web-key.log）を残す。各計測の結果は results/ に通常どおり。
+# 遅延が最初に大きくなった時刻と、その前後のログ・プロファイルの突き合わせは eld-report.mjs。
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,13 +23,29 @@ mkdir -p "$OUT"
 
 curl -fs http://127.0.0.1:9229/json/list >/dev/null || { echo "inspector not reachable; start web with compose.prof.yml" >&2; exit 1; }
 
+web=$(docker compose -f compose.yml ps -q web)
+docker inspect -f 'id={{.Id}} startedAt={{.State.StartedAt}}' "$web" > "$OUT/web.txt"
+# grep -q は最初の一致で抜けるため、ログが多いと docker logs が SIGPIPE で落ち、pipefail で失敗扱いになる。
+# サブシェルで pipefail を外す
+if ! (set +o pipefail; docker logs "$web" 2>/dev/null | grep -qm1 '^ELD'); then
+	echo "no ELD lines in web logs; start web with compose.eld.yml to record event loop delay" >&2
+	exit 1
+fi
+
+# プロセスが起動してからの ELD 行・遅いクエリ・chart の保存のログを、soak の間ずっと残す。
+# 各計測の .web.log は計測の区間だけなので、計測の合間に起きた保存や最初に遅くなった時刻はこちらで追う
+(
+	docker logs -f "$web" 2>/dev/null | grep --line-buffered -E '^ELD|query is slow|: Updated|: Write skipped|: Failed to save' | grep --line-buffered -oE '^.{1,300}' >> "$OUT/web-key.log"
+) &
+logs=$!
+
 # 10分ごとのプロファイル。soak が終わったら止める
 (
 	n=1
 	while true; do
-		start=$(date +%H:%M:%S)
+		start=$(date +%s)
 		node prof-capture.mjs --seconds 600 --out "$OUT/chunk-$n.cpuprofile" 2>>"$OUT/capture.log" || break
-		printf 'chunk-%s\t%s\t%s\n' "$n" "$start" "$(date +%H:%M:%S)" >> "$OUT/chunks.tsv"
+		printf 'chunk-%s\t%s\t%s\n' "$n" "$start" "$(date +%s)" >> "$OUT/chunks.tsv"
 		n=$((n + 1))
 	done
 ) &
@@ -35,9 +53,10 @@ capture=$!
 # 計測が途中で失敗して set -e で抜けた場合も、取得のループと取得中のプロセスを止める
 stop_capture() {
 	local status=$?
-	kill "$capture" 2>/dev/null || true
+	kill "$capture" "$logs" 2>/dev/null || true
 	pkill -f "prof-capture.mjs --seconds 600 --out $OUT" 2>/dev/null || true
-	wait "$capture" 2>/dev/null || true
+	pkill -f "docker logs -f $web" 2>/dev/null || true
+	wait "$capture" "$logs" 2>/dev/null || true
 	return "$status"
 }
 trap stop_capture EXIT
@@ -48,7 +67,7 @@ for c in $(seq 1 "$CYCLES"); do
 		r=$RATE
 		# i/notifications の利用者ごとの制限（small の50人なら 40rps まで）
 		[ "$s" = notifications_auth ] && r=25
-		printf '%s\tcycle %s\t%s\t%s\n' "$(date +%H:%M:%S)" "$c" "$s" "$r" >> "$OUT/timeline.tsv"
+		printf '%s\t%s\tcycle %s\t%s\t%s\n' "$(date +%s)" "$(date +%H:%M:%S)" "$c" "$s" "$r" >> "$OUT/timeline.tsv"
 		./run.sh measure "$s" "$r" "$DURATION" warm 2>&1 | tail -1 | tee -a "$OUT/runs.log"
 	done
 done
