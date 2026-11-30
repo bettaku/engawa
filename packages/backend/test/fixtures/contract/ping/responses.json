@@ -1,0 +1,201 @@
+{
+	"$comment": "c14: cases.json のうち応答が固定される要求の応答。pongを返す要求は実行ごとに値が変わるので記録しない（cases.jsonのexpectで見る）。Node.js版のテストサーバーで CONTRACT_UPDATE=1 により記録し、比較モードで一致を確かめた。headers は記録対象（test/misc/contract.ts の RECORDED_HEADERS）のうち応答にあったものだけ",
+	"responses": {
+		"ping/get": {
+			"status": 405,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "This endpoint does not accept the request method.",
+					"code": "METHOD_NOT_ALLOWED",
+					"id": "a85548f6-1eff-414c-888a-912c6bccd6a2",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/post/no-body": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"www-authenticate": "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\"",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid param.",
+					"code": "INVALID_PARAM",
+					"id": "3d81ceae-475f-4600-b2a8-2bc116157532",
+					"kind": "client",
+					"info": {
+						"param": "#/type",
+						"reason": "must be object"
+					}
+				}
+			}
+		},
+		"ping/post/empty-json": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid request.",
+					"code": "INVALID_REQUEST",
+					"id": "e14897ec-106a-4c0e-a57b-d5fdc893ee6e",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/post/broken-json": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid request.",
+					"code": "INVALID_REQUEST",
+					"id": "e14897ec-106a-4c0e-a57b-d5fdc893ee6e",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/post/json-array": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"www-authenticate": "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\"",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid param.",
+					"code": "INVALID_PARAM",
+					"id": "3d81ceae-475f-4600-b2a8-2bc116157532",
+					"kind": "client",
+					"info": {
+						"param": "#/type",
+						"reason": "must be object"
+					}
+				}
+			}
+		},
+		"ping/post/text-plain": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"www-authenticate": "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\"",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid param.",
+					"code": "INVALID_PARAM",
+					"id": "3d81ceae-475f-4600-b2a8-2bc116157532",
+					"kind": "client",
+					"info": {
+						"param": "#/type",
+						"reason": "must be object"
+					}
+				}
+			}
+		},
+		"ping/post/unsupported-media-type": {
+			"status": 415,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Unsupported content type.",
+					"code": "UNSUPPORTED_MEDIA_TYPE",
+					"id": "5b2b8fff-de7b-4d11-b63d-d933de7f2481",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/post/unsupported-media-type-form": {
+			"status": 415,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Unsupported content type.",
+					"code": "UNSUPPORTED_MEDIA_TYPE",
+					"id": "5b2b8fff-de7b-4d11-b63d-d933de7f2481",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/post/ld-json": {
+			"status": 415,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Unsupported content type.",
+					"code": "UNSUPPORTED_MEDIA_TYPE",
+					"id": "5b2b8fff-de7b-4d11-b63d-d933de7f2481",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/post/multipart": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"www-authenticate": "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\"",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid param.",
+					"code": "INVALID_PARAM",
+					"id": "3d81ceae-475f-4600-b2a8-2bc116157532",
+					"kind": "client",
+					"info": {
+						"param": "#/type",
+						"reason": "must be object"
+					}
+				}
+			}
+		},
+		"api/unknown": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Unknown API endpoint.",
+					"code": "UNKNOWN_API_ENDPOINT",
+					"id": "2ca3b769-540a-4f08-9dd5-b5a825b6d0f1",
+					"kind": "client"
+				}
+			}
+		}
+	}
+}

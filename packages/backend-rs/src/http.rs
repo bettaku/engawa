@@ -206,14 +206,31 @@ async fn api_ping(State(_state): State<AppState>, req: Request) -> Response {
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let is_json_ct = content_type
+    let essence = content_type
         .split(';')
         .next()
-        .map(|s| s.trim().eq_ignore_ascii_case("application/json") || s.trim().ends_with("+json"))
-        .unwrap_or(false);
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let is_json_ct = essence == "application/json";
+    // /api scopeでパーサーのあるContent-Typeは application/json・text/plain・multipart/form-data だけ。
+    // application/activity+json・application/ld+json のパーサーは ActivityPubServerService のscopeに
+    // だけ登録されていて /api には効かない（parserはscopeごとにencapsulateされる）。
+    let readable_ct = is_json_ct || essence == "text/plain" || essence == "multipart/form-data";
+
+    // 読めないContent-Typeが付いていれば、本文の解析の前に FST_ERR_CTP_INVALID_MEDIA_TYPE →
+    // 415 UNSUPPORTED_MEDIA_TYPE。本文があるのにContent-Typeが無い場合も、catch-allパーサーが
+    // 無いので同じ415（本文が無いときだけパーサーを呼ばずhandlerへ進む。Nodeはヘッダーの
+    // Content-Length/Transfer-Encodingで「本文の有無」を見るので、空白だけの本文でも415になる）。
+    if !readable_ct && (!essence.is_empty() || !bytes.is_empty()) {
+        return json_response(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            error_body(api_errors::UNSUPPORTED_MEDIA_TYPE),
+        );
+    }
 
     // 値（bodyが無ければ null）。
-    // JSON以外のContent-Typeは本文を読まない（Node Fastifyと同じ。`text/plain`の`{}`もオブジェクトとは扱わない）。
+    // JSON以外のContent-Typeは本文を読まない（Node Fastifyと同じ。text/plainは文字列として、
+    // multipartはストリームのままrequest.bodyに入らない。どちらもオブジェクトとは扱わない）。
     let body_value: Option<Value> = if trimmed.is_empty() || !is_json_ct {
         None
     } else {

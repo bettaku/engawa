@@ -42,6 +42,12 @@ export type ContractExpect = {
 	status?: number;
 	/** エラー応答のerror.code */
 	code?: string;
+	/**
+	 * 記録対象ヘッダー（RECORDED_HEADERS）の期待値。指定したら、応答にあった記録対象
+	 * ヘッダー全体と完全一致で比べる（書いていない記録対象ヘッダーが応答にあっても違反）。
+	 * 本文が実行ごとに変わる要求（recorded: false）でも、CORS・Cache-Controlなどを固定できる
+	 */
+	headers?: Record<string, string>;
 };
 
 export type ContractTokens = {
@@ -176,6 +182,14 @@ function checkExpectOne(expect: ContractExpect, res: RecordedResponse): string[]
 		const code = (res.body as { error?: { code?: unknown } } | null)?.error?.code;
 		if (code !== expect.code) {
 			violations.push(`error.code ${JSON.stringify(code)} (expected ${expect.code})`);
+		}
+	}
+	if (expect.headers != null) {
+		const names = new Set([...Object.keys(expect.headers), ...Object.keys(res.headers)]);
+		for (const name of names) {
+			if (res.headers[name] !== expect.headers[name]) {
+				violations.push(`header ${name}: ${JSON.stringify(res.headers[name])} (expected ${JSON.stringify(expect.headers[name])})`);
+			}
 		}
 	}
 	return violations;

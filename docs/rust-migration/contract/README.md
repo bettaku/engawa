@@ -111,11 +111,11 @@ CONTRACT_UPDATE=1 pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts
 
 ### 段階2: 実装に依存しない実行口（RUST-04）
 
-済み。[e2e-adapter.md](../e2e-adapter.md)を参照。検証側は接続先URLだけを受け取り、起動・fixture投入・tokenの用意はadapter（`ContractTarget`）が包む。
+E2Eの起動とfixtureの投入を分ける。案は次のとおり。
 
 - `CONTRACT_BASE_URL`を指定したら、テストサーバーを起動せず、そのURLへ要求を送る。
-- seed.jsonの投入は`CONTRACT_PREPARE=sql`でDBへの直接の書き込みにできる。ユーザー・token・凍結のSQLでの作成は未対応（`api`/`module` preparerを使う）。
-- 比較・照合（[contract.ts](../../../packages/backend/test/misc/contract.ts)）は実装に依存しない。応答が実行ごとに変わる要求は`recorded: false`で記録・比較を外せ、`expect`で最小限の検査ができる。
+- seed.jsonの投入とtokenの用意を、DBへの直接の書き込みにする（ユーザー・token・凍結もSQLで作る）。今はsignupと管理APIで作っているため、Rust版だけでは準備できない。
+- 比較・照合（[contract.ts](../../../packages/backend/test/misc/contract.ts)）はすでに実装に依存しない。
 
 ### 段階3: Node.jsとRustの両方で比較（RUST-06）
 
@@ -153,7 +153,41 @@ jobs:
 - base・headのapi.jsonから、破壊的な変更（必須プロパティの追加・削除、型の変更、`null`の許可の変更、宣言したステータス・エラーコードの削除）を一覧にした成果物を作る。OpenAPIの差分ツール（oasdiffなど）を候補にし、採否は別に決める。
 - Rustへ担当を移したエンドポイントで破壊的な変更があれば失敗させる。それ以外は注意の表示にとどめる。
 
-## 6. 未確定と次の作業
+## 6. /api/pingの契約（c14で追加）
+
+移行計画§7フェーズ1の「api/pingの互換試験」。同じfixtureをNode.js版とRust版の両方に向ける最初の例。
+
+### 6.1 fixture
+
+[ping/cases.json](../../../packages/backend/test/fixtures/contract/ping/cases.json)（15件）と[ping/responses.json](../../../packages/backend/test/fixtures/contract/ping/responses.json)（応答が固定される11要求の記録）。
+
+| 分類 | 要求 |
+| --- | --- |
+| 正常 | POST（`{}`、任意の引数）。`recorded: false`で`pong`の時刻は比較から除く（移行計画§8.2。一律に正規化はしない） |
+| メソッド | `fastify.all`によりPUT/PATCH/DELETEも200、GETは405 |
+| 異常 | 本文なし（400 `INVALID_PARAM`）、壊れたJSON（400 `INVALID_REQUEST`）、`text/plain`・`multipart/form-data`（400 `INVALID_PARAM`）、未対応のContent-Type（`application/xml`・`application/x-www-form-urlencoded`・`application/ld+json`、415 `UNSUPPORTED_MEDIA_TYPE`）、ないエンドポイント（404） |
+
+- **pongの要求は`recorded: false`**。`pong`の値（ミリ秒時刻）が実行ごとに変わるので記録しない。代わりに`expect`で`{ status: 200 }`と`expect.headers`（c14で追加。`content-type`・`cache-control`・`access-control-allow-origin`を固定する）を検査する。
+- **エラーの応答はresponses.jsonに記録**してある。HTTPのエラーは`WWW-Authenticate`（`error="invalid_request"`）など、保存した応答のヘッダーもそのまま比較される。
+- **Content-Typeの扱い**: Node版（Fastify v5）で`/api`scopeのパーサーがあるContent-Typeは`application/json`・`text/plain`・`multipart/form-data`（`ApiServerService`が`@fastify/multipart`を登録）の3つ。`text/plain`は文字列として、`multipart`はストリームのまま（`setMultipart`は`request.body`を立てない。requireFileでないエンドポイントは本文を読まない）で、どちらも引数がオブジェクトでないので`INVALID_PARAM`になる。それ以外のContent-Typeは本文を読む前に415 `UNSUPPORTED_MEDIA_TYPE`（`FST_ERR_CTP_INVALID_MEDIA_TYPE` → `http-errors.ts`の`unsupportedMediaType`）。本文があるのにContent-Typeが無い場合も415（catch-allパーサーが無い）。**`application/ld+json`・`application/activity+json`も415**——これらのJSONパーサーは`ActivityPubServerService`のscopeにだけ登録され、パーサーはscopeごとにencapsulateされるので`/api`には効かない。Rust版が`+json`をJSONとして読んでいた差分と、読めないContent-Type・本文あり・Content-Typeなしを`INVALID_PARAM`にしていた差分は、Rust側（`backend-rs/src/http.rs`の`api_ping`）で同じ判定順に直した（`tests/ping_contract.rs`参照）。
+
+### 6.2 実行
+
+Node.js版は既存のE2Eと同じ（`pnpm --filter backend vitest:e2e test/e2e/contract-ping.ts`、globalSetupのテストサーバー）。Rust版は[e2e-adapter.md](../e2e-adapter.md) §3.2の手順で`CONTRACT_BASE_URL`を向ける。CIは:
+
+- **Node.js版**: [test-backend.yml](../../../.github/workflows/test-backend.yml)のE2Eジョブが`contract-*.ts`全部を回す（従来どおり）。
+- **Rust版**: [rust-backend.yml](../../../.github/workflows/rust-backend.yml)の`contract`ジョブ（c14で追加）が`cargo build`した`engawa-backend`を起動し、ping fixtureだけを`CONTRACT_BASE_URL`で当てる。実応答は成果物`contract-actual-rust`に上がる。
+- 起動条件は`detect-changes`と同じ。contract関連のパス（fixture・`contract-*`・`contract*` misc・`vitest.config.e2e.ts`）はそのフィルタに含まれる。
+
+`expect.headers`は`responses.json`の無い要求でも記録対象ヘッダー（`RECORDED_HEADERS`）を完全一致で検査する仕組みとして追加した（[contract.ts](../../../packages/backend/test/misc/contract.ts)の`ContractExpect`・`checkExpectOne`）。
+
+### 6.3 未確定と残っている差分
+
+- **responses.jsonの確認**: Node.js版のテストサーバーで`CONTRACT_UPDATE=1`により記録し、比較モードで一致を確かめた（値はエラー経路のコードとemojisの記録から先に起こしたものと同じだった）。同じfixtureでRust版（`engawa-backend`）も16件すべて通る。
+- **`HEAD`・`OPTIONS`・`TRACE`・Content-Typeなしの本文**: cases.jsonの`request.method`のunionにHEAD・OPTIONS・TRACEが無く、fetchは文字列本文に`text/plain;charset=UTF-8`を自動付与するのでContent-Typeなしの本文も送れない。CORSのpreflight（`OPTIONS`）も同じ理由。pingはDB・tokenを使わないので認証の要求は対象外。なおNode版は`fastify.all`でOPTIONS・TRACE・HEADも処理するので、fixtureの外で残る差分はある（Rust版は405）。
+- **Content-Typeなしの本文（手で送った場合）**: Nodeはcatch-allパーサーが無いので415。Rust版も同じにした（fixtureでは送れないので、`ping_contract.rs`の`post_ping_body_without_content_type_is_415`で固定）。
+
+## 7. 未確定と次の作業
 
 - **responses.jsonの確認**: Node.js版のテストサーバーで記録し、比較モードで一致を確かめた。Rust版での一致は、RUST-04・RUST-06で確かめる。
 - **照合順序**: 名前の並びはDBの照合順序で変わる（`ORDER BY category, name`）。本番のDBと、テストの`postgres:15`イメージの照合順序を確かめ、大文字・記号を含む名前の要求を足す。Rust版はSQLの`ORDER BY`に並びを任せ、アプリ側で並べ直さない前提。
