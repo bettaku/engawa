@@ -39,7 +39,7 @@ APIの型の契約（`api.json`）は、P2-6で[コミット済みのapi.json](.
 | `zebra`（`animals`） | 並びは名前だけでなくカテゴリが先。行の挿入順・IDの順とも違う |
 | `remoteonly`（リモートのみ） | 名前で引くと見つからない |
 
-名前とカテゴリは、照合順序（`C`と`en_US.UTF-8`）で並びが変わらない小文字の英字にした（[§6](#6-未確定と次の作業)）。
+名前とカテゴリは、照合順序（`C`と`en_US.UTF-8`）で並びが変わらない小文字の英字にした（[§7](#7-未確定と次の作業)）。
 
 ### 2.2 要求
 
@@ -80,7 +80,7 @@ Rust版で取り違えやすいものを挙げる。
 
 1. 要求のパスとメソッドがapi.jsonにある。
 2. 応答のステータスが、その操作の`responses`に宣言されている。
-3. 本文がスキーマに合う。`$ref`・`type`・`enum`・`required`・`items`・`anyOf`/`oneOf`/`allOf`を見る。**スキーマにないプロパティも違反にする**（api.jsonは`additionalProperties`を書かないが、SDKの型に出ない値を返していないかを見る）。`format`は見ない（§6）。
+3. 本文がスキーマに合う。`$ref`・`type`・`enum`・`required`・`items`・`anyOf`/`oneOf`/`allOf`を見る。**スキーマにないプロパティも違反にする**（api.jsonは`additionalProperties`を書かないが、SDKの型に出ない値を返していないかを見る）。`format`は見ない（§7）。
 4. エラーの`code`が、そのステータスの`examples`にあり、`id`が一致する。
 
 api.jsonはSDK（`cherrypick-js`の`autogen`）の生成元で、両者の一致は既存のCIが見ている。したがって、この照合に通ればSDKの型とも合う。
