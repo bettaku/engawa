@@ -105,6 +105,85 @@ jobs:
         working-directory: ${{ env.WORKDIR }}
         run: ${{ matrix.cmd }}
 
+  # c14: Rust版を起動し、Node版と同じ契約fixture（test/fixtures/contract/ping）を当てる。
+  # 実行口は CONTRACT_BASE_URL（docs/rust-migration/e2e-adapter.md）。pingの要求はDB・
+  # tokenを使わないが、今後のfixture（seed・tokenを使う要求）に備えてDB・Redisは立てておく。
+  contract:
+    name: contract (Rust backend)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: test-cherrypick
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports: ["54312:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports: ["56312:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: 'pnpm'
+      - run: pnpm i --frozen-lockfile
+      - name: Copy Configure
+        run: cp .github/cherrypick/test.yml .config
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (branch)
+        with:
+          toolchain: "1.100.0"
+      - name: Cache
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: ${{ env.WORKDIR }}
+      - name: Build engawa-backend
+        working-directory: ${{ env.WORKDIR }}
+        run: cargo build --locked
+      - name: Start engawa-backend
+        working-directory: ${{ env.WORKDIR }}
+        # NODE_ENV=testで .config/test.yml（port: 61812）を読む。DB/Redisはlazy接続なので
+        # 起動を待たせる必要はないが、fixtureを増やしたときのためにserviceは立ててある。
+        run: |
+          NODE_ENV=test nohup ./target/debug/engawa-backend > engawa-backend.log 2>&1 &
+          echo $! > engawa-backend.pid
+          for i in $(seq 1 60); do
+            if curl -fsS -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:61812/api/ping > /dev/null 2>&1; then
+              echo "engawa-backend is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "engawa-backend did not become ready in 60s"
+          cat engawa-backend.log
+          exit 1
+      - name: Run contract cases against Rust
+        env:
+          CONTRACT_BASE_URL: http://127.0.0.1:61812/
+          CONTRACT_OUTPUT_DIR: ${{ github.workspace }}/contract-actual-rust
+        run: pnpm --filter backend vitest:e2e test/e2e/contract-ping.ts
+      - name: Upload actual contract responses
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: contract-actual-rust
+          path: contract-actual-rust
+          if-no-files-found: ignore
+
   cargo-deny:
     name: cargo deny
     needs: detect-changes

@@ -44,7 +44,8 @@
 
 - `request.method`: `GET`/`POST`/`PUT`/`PATCH`/`DELETE`（Node版は`fastify.all`で複数メソッドを処理するため拡張）
 - `recorded: false`: responses.jsonへの記録・比較をしない。応答が実行ごとに変わる要求（`/api/ping`の`pong`など）に使う。`apiJson`と`expect`の検査は行う
-- `expect: { status?, code? }`: 記録した応答がなくても行える最小限の検査。新しいtargetを試す段階（記録をまだ取っていない）や`recorded: false`の要求に使う。`code`は`error.code`を比較する。配列にするとどれか1つに合えばよい（実装間で応答が違う要求を1つのfixtureで試すとき用。例: `ping/post/text-plain`はNode版415・Rust版400）
+- `expect: { status?, code? }`: 記録した応答がなくても行える最小限の検査。新しいtargetを試す段階（記録をまだ取っていない）や`recorded: false`の要求に使う。`code`は`error.code`を比較する。配列にするとどれか1つに合えばよい（実装間で応答が違う要求を1つのfixtureで試すとき用）
+- `expect.headers`（c14で追加）: 記録対象ヘッダー（`RECORDED_HEADERS`）の期待値。応答にあった記録対象ヘッダー全体と完全一致で比べる。`recorded: false`でも CORS・Cache-Control・Content-Type を固定できる（pingのpongを返す要求で使用中）
 
 ### 2.2 環境変数
 
@@ -84,7 +85,7 @@ CONTRACT_BASE_URL=http://127.0.0.1:61812/ \
 
 Rust版が読む設定ファイルはNode版と同じ規則で決まる。`CHERRYPICK_CONFIG_YML`があればそのファイル（`.config/`からの相対パスか絶対パス）、なければ`NODE_ENV=test`のとき`.config/test.yml`、それ以外は`.config/default.yml`。`.config/`は作業ディレクトリから上へ探すので、`packages/backend-rs`で動かしてもリポジトリルートの`.config/`が使われる。選ばれたファイルがないと起動に失敗する。`CONTRACT_BASE_URL`のポートは、そのファイルの`port`に合わせる。
 
-現状のRust版は`/api/ping`・`/healthz`・404だけを返すので、確認できるのはping fixture（`test/e2e/contract-ping.ts`、7要求）。emojis fixtureをRust版に向けると要求は404になり、契約との差分として失敗する（Rust版にemojisが無い＝正しい差分）。
+現状のRust版は`/api/ping`・`/healthz`・404だけを返すので、確認できるのはping fixture（`test/e2e/contract-ping.ts`、15要求）。emojis fixtureをRust版に向けると要求は404になり、契約との差分として失敗する（Rust版にemojisが無い＝正しい差分）。DB・Redisはpingの要求では使わない（接続はlazyなので、無くてもサーバーは立つ）。
 
 ```sh
 # responses.jsonと同じ比較は emojis をRust版が実装したあとで（RUST-06）。
@@ -132,3 +133,8 @@ external targetでも、vitest自体と`test/misc/`は`packages/backend`のリ�
 - **環境制御の実行口**: `setRuntimeTestOption`/`sendEnvResetRequest`（`:port+1000/runtime`）はNode.js版テストサーバー固有。Rust版に相当する制御口はない
 - **WebSocket・`/streaming`の契約**: この分離の対象にしていない。external targetから`/streaming`へ繋ぐ経路は今後の作業
 - **外部実行の`CONTRACT_UPDATE`**: responses.jsonはNode.js版が記録した契約なので、外部targetで更新する用途はない（できなくはないが、契約の正を書き換えるので注意）
+- **`HEAD`・`OPTIONS`・`TRACE`・Content-Typeなしの本文**: `request.method`のunionに無く、送信形も表せない（`fetch`が文字列本文に`text/plain;charset=UTF-8`を自動付与する）。`multipart/form-data`は`rawBody`と任意の`contentType`で送れるのでping fixtureに入っている。pingで残る差分は [contract/README.md](./contract/README.md) §6.3 を参照
+
+## 7. CIでのRust版との比較（c14で追加）
+
+`.github/workflows/rust-backend.yml` の `contract` ジョブが、Rust版（`engawa-backend`、debugビルド）を起動して ping fixture を当てる（`detect-changes`でゲート）。Node版側の比較は、これまでどおり `test-backend.yml` のE2Eジョブが `contract-*.ts` 全部をテストサーバーで回す。fixtureは `test/fixtures/contract/ping` を両方に向ける（§3.2の実行口と同じ）。Rust版の実応答は成果物 `contract-actual-rust` に上がる。

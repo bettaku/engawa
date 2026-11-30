@@ -1,12 +1,19 @@
 {
-	"$comment": "RUST-04: Rust版への実行口を確かめるためのfixture。今のRust版が応答できる/api/ping・未知エンドポイントの要求だけ。pongは実行ごとに変わるので recorded:false でapi.jsonとexpectだけを見る。DB行・tokenを使う要求は含まない（認証はRust版にまだない）",
+	"$comment": "RUST-04+c14: /api/ping のHTTP契約。Rust版への実行口の確認用。DB行・tokenを使う要求は含まない（認証はRust版にまだない）。pongを返す要求は、pongが実行ごとに変わるので recorded:false で、ステータスとヘッダー（CORS・Cache-Control・Content-Type）だけをexpectで見る（本文は比較も正規化もしない、計画§8.2）。エラーなど応答が固定される要求は responses.json の記録と、ヘッダー・エラー本文（error.message/code/id/kind/info・WWW-Authenticate）まで比べる。HEAD・OPTIONS・TRACE・Content-Typeなしの本文はfetchが送れないので対象外（Node版とRust版の差分が残ることが分かっている。docs/rust-migration/contract/README.md §6.3）",
 	"cases": [
 		{
 			"id": "ping/post",
 			"name": "POSTはpongを返す",
 			"request": { "method": "POST", "path": "ping", "body": {}, "auth": "none" },
 			"recorded": false,
-			"expect": { "status": 200 }
+			"expect": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "private, max-age=0, must-revalidate",
+					"access-control-allow-origin": "*"
+				}
+			}
 		},
 		{
 			"id": "ping/put",
@@ -14,47 +21,101 @@
 			"request": { "method": "PUT", "path": "ping", "body": {}, "auth": "none" },
 			"apiJson": false,
 			"recorded": false,
-			"expect": { "status": 200 }
+			"expect": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "private, max-age=0, must-revalidate",
+					"access-control-allow-origin": "*"
+				}
+			}
+		},
+		{
+			"id": "ping/patch",
+			"name": "PATCHも処理する（Node版はfastify.all）",
+			"request": { "method": "PATCH", "path": "ping", "body": {}, "auth": "none" },
+			"apiJson": false,
+			"recorded": false,
+			"expect": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "private, max-age=0, must-revalidate",
+					"access-control-allow-origin": "*"
+				}
+			}
+		},
+		{
+			"id": "ping/delete",
+			"name": "DELETEも処理する（Node版はfastify.all）",
+			"request": { "method": "DELETE", "path": "ping", "body": {}, "auth": "none" },
+			"apiJson": false,
+			"recorded": false,
+			"expect": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "private, max-age=0, must-revalidate",
+					"access-control-allow-origin": "*"
+				}
+			}
 		},
 		{
 			"id": "ping/get",
 			"name": "GETはallowGetがないので405",
 			"request": { "method": "GET", "path": "ping", "auth": "none" },
-			"apiJson": false,
-			"recorded": false,
-			"expect": { "status": 405, "code": "METHOD_NOT_ALLOWED" }
+			"apiJson": false
 		},
 		{
 			"id": "ping/post/no-body",
 			"name": "本文なしはINVALID_PARAM（引数がオブジェクトでない）",
-			"request": { "method": "POST", "path": "ping", "auth": "none" },
-			"recorded": false,
-			"expect": { "status": 400, "code": "INVALID_PARAM" }
+			"request": { "method": "POST", "path": "ping", "auth": "none" }
 		},
 		{
-			"id": "ping/post/invalid-json",
+			"id": "ping/post/empty-json",
+			"name": "Content-TypeがJSONで本文が空ならINVALID_REQUEST",
+			"request": { "method": "POST", "path": "ping", "rawBody": "", "contentType": "application/json", "auth": "none" }
+		},
+		{
+			"id": "ping/post/broken-json",
 			"name": "壊れたJSONはINVALID_REQUEST",
-			"request": { "method": "POST", "path": "ping", "rawBody": "{broken", "contentType": "application/json", "auth": "none" },
-			"recorded": false,
-			"expect": { "status": 400, "code": "INVALID_REQUEST" }
+			"request": { "method": "POST", "path": "ping", "rawBody": "{broken", "contentType": "application/json", "auth": "none" }
+		},
+		{
+			"id": "ping/post/json-array",
+			"name": "JSONでも配列はINVALID_PARAM（引数がオブジェクトでない）",
+			"request": { "method": "POST", "path": "ping", "rawBody": "[]", "contentType": "application/json", "auth": "none" }
 		},
 		{
 			"id": "ping/post/text-plain",
-			"name": "JSONでないContent-Type（Node版は415、Rust版は本文を読まずINVALID_PARAM）",
-			"request": { "method": "POST", "path": "ping", "rawBody": "{}", "contentType": "text/plain", "auth": "none" },
-			"recorded": false,
-			"expect": [
-				{ "status": 415, "code": "UNSUPPORTED_MEDIA_TYPE" },
-				{ "status": 400, "code": "INVALID_PARAM" }
-			]
+			"name": "text/plainは本文が文字列として読まれ、オブジェクトでないのでINVALID_PARAM",
+			"request": { "method": "POST", "path": "ping", "rawBody": "{}", "contentType": "text/plain", "auth": "none" }
+		},
+		{
+			"id": "ping/post/unsupported-media-type",
+			"name": "読めないContent-Typeは415 UNSUPPORTED_MEDIA_TYPE",
+			"request": { "method": "POST", "path": "ping", "rawBody": "<a/>", "contentType": "application/xml", "auth": "none" }
+		},
+		{
+			"id": "ping/post/unsupported-media-type-form",
+			"name": "application/x-www-form-urlencodedも415",
+			"request": { "method": "POST", "path": "ping", "rawBody": "x=1", "contentType": "application/x-www-form-urlencoded", "auth": "none" }
+		},
+		{
+			"id": "ping/post/ld-json",
+			"name": "application/ld+jsonも415（+jsonのパーサーはAP scopeだけにあり/apiには効かない）",
+			"request": { "method": "POST", "path": "ping", "rawBody": "{}", "contentType": "application/ld+json", "auth": "none" }
+		},
+		{
+			"id": "ping/post/multipart",
+			"name": "multipart/form-dataはパーサーがあるが、pingは本文を読まないのでINVALID_PARAM",
+			"request": { "method": "POST", "path": "ping", "rawBody": "--contract\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n1\r\n--contract--\r\n", "contentType": "multipart/form-data; boundary=contract", "auth": "none" }
 		},
 		{
 			"id": "api/unknown",
 			"name": "未知のエンドポイントは404",
 			"request": { "method": "POST", "path": "contract-no-such-endpoint", "body": {}, "auth": "none" },
-			"apiJson": false,
-			"recorded": false,
-			"expect": { "status": 404, "code": "UNKNOWN_API_ENDPOINT" }
+			"apiJson": false
 		}
 	]
 }

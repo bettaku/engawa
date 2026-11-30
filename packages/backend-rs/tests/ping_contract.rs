@@ -240,6 +240,7 @@ async fn put_patch_delete_ping_return_pong() {
 #[tokio::test]
 async fn post_ping_text_plain_object_is_not_read_as_json() {
     // JSON以外のContent-Typeでは本文を読まない。`{}`でもオブジェクトとは扱わず、INVALID_PARAM。
+    // Node版もtext/plainは文字列として読んでINVALID_PARAMを返す（emojis fixtureの記録と同じ）。
     let app = build_app(true).await;
     let resp = app
         .oneshot(req(
@@ -251,6 +252,95 @@ async fn post_ping_text_plain_object_is_not_read_as_json() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let s = body_string(resp).await;
+    let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+    assert_eq!(v["error"]["code"], "INVALID_PARAM");
+}
+
+#[tokio::test]
+async fn post_ping_unsupported_media_type_is_415() {
+    // Node Fastify（v5）が読めるのは application/json と text/plain だけ。
+    // それ以外は本文の前に FST_ERR_CTP_INVALID_MEDIA_TYPE → 415 UNSUPPORTED_MEDIA_TYPE。
+    for (body, content_type) in [
+        ("<a/>", "application/xml"),
+        ("x=1", "application/x-www-form-urlencoded"),
+    ] {
+        let app = build_app(true).await;
+        let resp = app
+            .oneshot(req(
+                "POST",
+                "/api/ping",
+                Body::from(body),
+                Some(content_type),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "{content_type}"
+        );
+        let s = body_string(resp).await;
+        let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+        assert_eq!(v["error"]["code"], "UNSUPPORTED_MEDIA_TYPE");
+        assert_eq!(v["error"]["id"], "5b2b8fff-de7b-4d11-b63d-d933de7f2481");
+    }
+}
+
+#[tokio::test]
+async fn post_ping_multipart_is_invalid_param_because_body_is_not_read() {
+    // /api scopeには @fastify/multipart のパーサーがあるので multipart/form-data は415に
+    // ならないが、requireFileでないpingは本文を読まない（Nodeでは request.body が無い）
+    // ので INVALID_PARAM。drive/files/create など requireFile の経路はまた別。
+    let app = build_app(true).await;
+    let resp = app
+        .oneshot(req(
+            "POST",
+            "/api/ping",
+            Body::from("--contract\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n1\r\n--contract--\r\n"),
+            Some("multipart/form-data; boundary=contract"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let s = body_string(resp).await;
+    let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+    assert_eq!(v["error"]["code"], "INVALID_PARAM");
+}
+
+#[tokio::test]
+async fn post_ping_body_without_content_type_is_415() {
+    // Node: 本文があるのにContent-Typeが無い → catch-allパーサーが無くて FST_ERR_CTP_INVALID_MEDIA_TYPE。
+    // 本文が無いときだけパーサーを呼ばずhandlerへ進む（→ INVALID_PARAM。上のテストを参照）。
+    let app = build_app(true).await;
+    let resp = app
+        .oneshot(req("POST", "/api/ping", Body::from("{}"), None))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let s = body_string(resp).await;
+    let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+    assert_eq!(v["error"]["code"], "UNSUPPORTED_MEDIA_TYPE");
+}
+
+#[tokio::test]
+async fn post_ping_ld_json_is_415_because_parser_is_ap_scope_only() {
+    // Node版では application/ld+json・activity+json のJSONパーサーが ActivityPubServerService
+    // のscopeにだけ登録されている（parserはscopeごとにencapsulate）。/apiでは読めないので415。
+    let app = build_app(true).await;
+    let resp = app
+        .oneshot(req(
+            "POST",
+            "/api/ping",
+            Body::from("{}"),
+            Some("application/ld+json"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let s = body_string(resp).await;
+    let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+    assert_eq!(v["error"]["code"], "UNSUPPORTED_MEDIA_TYPE");
 }
 
 // ---- unknown api ----
