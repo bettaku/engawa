@@ -324,11 +324,11 @@ idle を除いたサンプルでの割合。**Redis が空で DB へのフォー
 
 手順: `./run.sh restore small` → `docker compose -f compose.yml -f compose.prof.yml -f compose.eld.yml up -d web` → `./soak.sh 3 50 2m` → `node eld-report.mjs results/soak-<時刻>`。
 
-**この記録を入れた soak はまだ流していない（0 回。この作業の環境では Docker が使えなかった）。** 次は soak を1回（約75分）流し、eld-report.mjs の「最初に大きくなった行」の時刻の前後で、web-key.log（遅いクエリ・chart の保存）・その時刻を含む chunk の prof-report・対応する計測の `.pgss.tsv` を突き合わせる。張り付きが増える前に何が起きるか（chart の20分ごとの保存が先か、遅いクエリの色付け・書き出しが先か、別の定期処理か）で、最初に止まる原因を絞る。
+**（2026-11-30 時点）この記録を入れた soak はまだ流していない（0 回。この作業の環境では Docker が使えなかった）。→ 2026-12-04 に1回流した（§4.6.1）。** 当時の次の手: soak を1回（約75分）流し、eld-report.mjs の「最初に大きくなった行」の時刻の前後で、web-key.log（遅いクエリ・chart の保存）・その時刻を含む chunk の prof-report・対応する計測の `.pgss.tsv` を突き合わせる。張り付きが増える前に何が起きるか（chart の20分ごとの保存が先か、遅いクエリの色付け・書き出しが先か、別の定期処理か）で、最初に止まる原因を絞る。
 
 #### 4.6.1 イベントループ遅延を記録した soak（2026-12-04、1回目）
 
-条件: コミット `9695934b3e`（develop。11/27 の `c4230ed697` からの backend の変更は検索〔SearchService〕と使われていないジョブの削除だけで、soak のシナリオの経路は同じ）、スナップショット small、`compose.prof.yml`＋`compose.eld.yml` で web を起動し、`./soak.sh 3 50 2m`（11/27 と同じ）。web は再起動せず、約76分（19:59〜21:15 UTC）。Docker Desktop（Darwin arm64、VM 4 CPU・8GB）。結果は `results/soak-20261204-215951/`。**回数は1回。**
+条件: コミット `9695934b3e`（develop。11/27 の `c4230ed697` からの backend の変更は検索〔SearchService〕と使われていないジョブの削除だけで、`mix` 以外のシナリオの経路は同じ）、スナップショット small、`compose.prof.yml`＋`compose.eld.yml` で web を起動し、`./soak.sh 3 50 2m`（11/27 と同じ）。**`mix` だけは 11/27 と重みが違う。** この回は `WEIGHTS` も `fixture/weights.json` も使っておらず、§4.7 で変えた `baseline.js` の既定の重み（`hashtags_trend_anon` が約73%）で流れた。11/27 は以前の仮の重み（`htl_auth` 30・`notes_show_anon` 15・`i_auth` 15 など）なので、`mix` の結果は 11/27 と同じ負荷として比べられない。web は再起動せず、約76分（19:59〜21:15 UTC）。Docker Desktop（Darwin arm64、VM 4 CPU・8GB）。結果は `results/soak-20261204-215951/`。**回数は1回。**
 
 **結果: 11/27 の長い張り付き（10秒以上、最大 98.8 秒）は再現しなかった。** 27本のどの計測でも、web の張り付き（`singleCorePinnedSec`）は 6.6 秒以下だった。取りこぼしが1%を超えた計測は5本（1周目 `htl_auth` 120・`mix` 78、2周目 `i_auth` 78、3周目 `notes_show_anon` 73・`htl_auth` 122）で、p99 の最大は 2,663ms（11/27 は 19,798ms）。
 
