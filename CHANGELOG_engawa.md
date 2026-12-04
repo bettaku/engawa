@@ -23,7 +23,8 @@
 - 
 
 ### Server
-- 
+- Security: SQLでのノート検索で、`searchableBy: 'reacted'`（リアクションした人のみ検索可）のノートを、リアクションしていないログインユーザーも検索できていた問題を修正 (GHSA-7xxp-6fhx-9pmm)
+	- あわせて、ログイン時の検索で `note_reaction` を全件読む重いクエリになり、データベースに負荷がかかる問題を修正しました
 
 ### Misc
 - Rustバックエンド移行（RUST-05）の基盤を `packages/backend-rs/` に追加（既存のNode.jsバックエンドは変更なし）

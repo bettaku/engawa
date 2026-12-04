@@ -372,6 +372,14 @@ export class SearchService {
 
 	/**
 	 * ノートの searchableBy（検索を許可する範囲）を満たすものだけに絞り込む
+	 *
+	 * - followers: 検索する人が投稿者をフォローしている
+	 * - reacted: 検索する人がそのノートにリアクションしている
+	 * - いずれも投稿者本人は常に検索できる
+	 *
+	 * 副問い合わせはノートごとの EXISTS にして、following ("followerId", "followeeId") と
+	 * note_reaction ("userId", "noteId") の一意索引で1行だけ引く。
+	 * 条件のない IN (SELECT ... FROM note_reaction) にすると、全件の Materialize になる。
 	 */
 	@bindThis
 	private generateSearchableByQuery(query: SelectQueryBuilder<MiNote>, me: MiUser | null): void {
@@ -379,9 +387,9 @@ export class SearchService {
 			qb.where('note."searchableBy" = \'public\'');
 			if (me != null) {
 				qb.orWhere(new Brackets(qb2 => {
-					qb2.where('note."searchableBy" = \'followers\' AND (note."userId" IN (SELECT "followeeId" FROM following WHERE following."followerId" = :searchMeId) OR note."userId" = :searchMeId)')
+					qb2.where('note."searchableBy" = \'followers\' AND (note."userId" = :searchMeId OR EXISTS (SELECT 1 FROM following sf WHERE sf."followerId" = :searchMeId AND sf."followeeId" = note."userId"))')
 						.orWhere('note."searchableBy" = \'limited\' AND note."userId" = :searchMeId')
-						.orWhere('note."searchableBy" = \'reacted\' AND (note."userId" IN (SELECT "userId" FROM note_reaction) OR note."userId" = :searchMeId)');
+						.orWhere('note."searchableBy" = \'reacted\' AND (note."userId" = :searchMeId OR EXISTS (SELECT 1 FROM note_reaction snr WHERE snr."userId" = :searchMeId AND snr."noteId" = note.id))');
 				}));
 			}
 		}));

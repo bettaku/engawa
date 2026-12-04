@@ -6,7 +6,7 @@
 import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { errors } from '@elastic/elasticsearch';
-import type { MiNote, MiUser, NotesRepository, UsersRepository, UserProfilesRepository } from '@/models/_.js';
+import type { FollowingsRepository, MiNote, MiUser, NoteReactionsRepository, NotesRepository, UsersRepository, UserProfilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { loadConfig } from '@/config.js';
 import { IdService } from '@/core/IdService.js';
@@ -366,6 +366,57 @@ describe('SearchService (Elasticsearch)', () => {
 
 describe('SearchService (SQL)', () => {
 	let app: TestingModule;
+	let service: SearchService;
+	let idService: IdService;
+	let notesRepository: NotesRepository;
+	let usersRepository: UsersRepository;
+	let userProfilesRepository: UserProfilesRepository;
+	let followingsRepository: FollowingsRepository;
+	let noteReactionsRepository: NoteReactionsRepository;
+
+	let author: MiUser;
+	let searcher: MiUser;
+	let reactor: MiUser;
+
+	async function createUser() {
+		const id = idService.gen();
+		const un = secureRndstr(16);
+		await usersRepository.insert({ id, username: un, usernameLower: un.toLowerCase(), host: null, isIndexable: true });
+		await userProfilesRepository.insert({ userId: id });
+		return await usersRepository.findOneByOrFail({ id });
+	}
+
+	async function createNote(data: Partial<MiNote>, user: MiUser): Promise<MiNote> {
+		const id = idService.gen();
+		await notesRepository.insert({
+			id,
+			text: `searchable_${id}`,
+			userId: user.id,
+			userHost: user.host,
+			visibility: 'public',
+			...data,
+		});
+		return await notesRepository.findOneByOrFail({ id });
+	}
+
+	async function follow(follower: MiUser, followee: MiUser) {
+		await followingsRepository.insert({
+			id: idService.gen(),
+			followerId: follower.id,
+			followeeId: followee.id,
+			followerHost: null,
+			followeeHost: null,
+		});
+	}
+
+	async function react(user: MiUser, note: MiNote) {
+		await noteReactionsRepository.insert({ id: idService.gen(), userId: user.id, noteId: note.id, reaction: '👍' });
+	}
+
+	async function search(note: MiNote, me: MiUser | null) {
+		const notes = await service.searchNote(note.text ?? '', me, {}, { limit: 10 });
+		return notes.map(n => n.id);
+	}
 
 	beforeAll(async () => {
 		app = await Test
@@ -376,15 +427,88 @@ describe('SearchService (SQL)', () => {
 				],
 			})
 			.compile();
+
+		service = app.get(SearchService);
+		idService = app.get(IdService);
+		notesRepository = app.get(DI.notesRepository);
+		usersRepository = app.get(DI.usersRepository);
+		userProfilesRepository = app.get(DI.userProfilesRepository);
+		followingsRepository = app.get(DI.followingsRepository);
+		noteReactionsRepository = app.get(DI.noteReactionsRepository);
+
+		author = await createUser();
+		searcher = await createUser();
+		reactor = await createUser();
+
 		app.enableShutdownHooks();
 	});
 
+	afterEach(async () => {
+		await noteReactionsRepository.createQueryBuilder().delete().execute();
+		await followingsRepository.createQueryBuilder().delete().execute();
+		await notesRepository.createQueryBuilder().delete().execute();
+	});
+
 	afterAll(async () => {
+		await usersRepository.delete({ id: author.id });
+		await usersRepository.delete({ id: searcher.id });
+		await usersRepository.delete({ id: reactor.id });
 		await app.close();
 	});
 
+	describe('searchableBy: reacted', () => {
+		test('投稿者が別のノートにリアクションしていても、リアクションしていない人は検索できない', async () => {
+			const note = await createNote({ searchableBy: 'reacted' }, author);
+			const other = await createNote({}, reactor);
+			await react(author, other);
+			// 他の人が他のノートにリアクションしていても関係ない
+			await react(searcher, other);
+
+			expect(await search(note, searcher)).not.toContain(note.id);
+		});
+
+		test('そのノートにリアクションした人は検索できる', async () => {
+			const note = await createNote({ searchableBy: 'reacted' }, author);
+			await react(reactor, note);
+
+			expect(await search(note, reactor)).toContain(note.id);
+			expect(await search(note, searcher)).not.toContain(note.id);
+		});
+
+		test('投稿者本人は検索でき、未ログインでは検索できない', async () => {
+			const note = await createNote({ searchableBy: 'reacted' }, author);
+
+			expect(await search(note, author)).toContain(note.id);
+			expect(await search(note, null)).not.toContain(note.id);
+		});
+	});
+
+	describe('searchableBy: followers', () => {
+		test('投稿者をフォローしている人は検索できる', async () => {
+			const note = await createNote({ searchableBy: 'followers' }, author);
+			await follow(searcher, author);
+
+			expect(await search(note, searcher)).toContain(note.id);
+		});
+
+		test('投稿者にフォローされているだけの人は検索できない', async () => {
+			const note = await createNote({ searchableBy: 'followers' }, author);
+			await follow(author, searcher);
+
+			expect(await search(note, searcher)).not.toContain(note.id);
+		});
+	});
+
+	test('searchableBy: limited は投稿者本人だけが検索できる', async () => {
+		const note = await createNote({ searchableBy: 'limited' }, author);
+		await follow(searcher, author);
+		await react(searcher, note);
+
+		expect(await search(note, author)).toContain(note.id);
+		expect(await search(note, searcher)).not.toContain(note.id);
+	});
+
 	test('外部の検索索引を使わない構成では、ジョブを登録しない', async () => {
-		const service = app.get(SearchService);
 		const queueService = app.get(QueueService);
 		void queueService.createSyncNoteIndexJob;
 		const createJob = vi.spyOn(queueService, 'createSyncNoteIndexJob');
