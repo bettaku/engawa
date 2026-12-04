@@ -31,6 +31,7 @@ cp env.example .env           # 必要なら上限を変える
 | 名前 | 要求 | 意図 |
 | --- | --- | --- |
 | `emojis_anon` | `GET /api/emojis`（認証なし） | RUST-06 の最初の対象 |
+| `hashtags_trend_anon` | `GET /api/hashtags/trend`（認証なし） | 本番の /api の要求の約半分（docs §4.7）。キャッシュが効く |
 | `meta_anon` | `POST /api/meta` | 匿名の参照。キャッシュが効く |
 | `ltl_anon` | `POST /api/notes/local-timeline` | 匿名のタイムライン |
 | `notes_show_anon` | `POST /api/notes/show` | 公開ノート1件の参照 |
@@ -38,7 +39,7 @@ cp env.example .env           # 必要なら上限を変える
 | `htl_auth` | `POST /api/notes/timeline` | 認証付きのタイムライン |
 | `i_auth` | `POST /api/i` | 認証付きの自分の情報 |
 | `notifications_auth` | `POST /api/i/notifications` | 認証付きの通知 |
-| `mix` | 上の重み付き混合 | 重みは `fixture/weights.json`（本番ログから作る）。なければ仮の重み |
+| `mix` | 上の重み付き混合 | 重みは `fixture/weights.json`。なければ本番ログ（2026-11-27〜12-03）の件数（docs §4.7） |
 | `ping` | `POST /api/ping`（`{}`） | 動作確認用。環境が通ることを確かめるためのもので、比較の数値には使わない |
 
 到着率は固定する（constant-arrival-rate）。サーバーが遅くなっても要求の数は減らず、処理しきれない分は「取りこぼし（dropped）」として出る。取りこぼしが出た計測は、その到着率でサーバーが飽和したことを示す。

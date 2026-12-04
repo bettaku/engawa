@@ -85,6 +85,8 @@ const normalize = (path) => {
 const K6_KEYS = {
 	'GET /api/emojis': 'emojis_anon',
 	'POST /api/emojis': 'emojis_anon',
+	'GET /api/hashtags/trend': 'hashtags_trend_anon',
+	'POST /api/hashtags/trend': 'hashtags_trend_anon',
 	'POST /api/meta': 'meta_anon',
 	'POST /api/notes/local-timeline': 'ltl_anon',
 	'POST /api/notes/show': 'notes_show_anon',
