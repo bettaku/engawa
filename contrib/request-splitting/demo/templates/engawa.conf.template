@@ -32,6 +32,16 @@ map $upstream_addr $engawa_impl {
 	default -;
 }
 
+# 匿名GETの判定（anon-gate.conf）。../../nginx-http.conf と同じ。直したら両方を直す。
+map $args $engawa_args_token {
+	"~(^|&)(i|[^&=]*%[^&=]*)(=|&|$)" 1;
+	default 0;
+}
+map "$request_method:$engawa_args_token:$http_authorization" $engawa_anon_get {
+	"GET:0:" 1;
+	default 0;
+}
+
 log_format engawa_split '$remote_addr [$time_local] "$request_method $uri" $status '
 			'$body_bytes_sent impl=$engawa_impl '
 			'upstream="$upstream_addr" us="$upstream_status" '

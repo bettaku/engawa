@@ -2,7 +2,7 @@
 
 作成日: 2026-11-29
 
-状態: 初版。方式の比較と決定は [ADR-0012](../adr/0012-request-splitting.md)。§7 のローカル検証は 2026-11-29 に実施し、1〜5 がすべて期待どおりだった（結果は §7）。検証で見つかった3点（デモのビルド、照会ログが空、照会ログで応答ヘッダーが変わる）は直してある。
+状態: 初版＋§9.1（2026-12-04、匿名GETのゲート）。方式の比較と決定は [ADR-0012](../adr/0012-request-splitting.md)。§7 のローカル検証は 2026-11-29 に実施し、1〜5 がすべて期待どおりだった（結果は §7）。検証で見つかった3点（デモのビルド、照会ログが空、照会ログで応答ヘッダーが変わる）は直してある。
 
 関連: [Rust移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §3.1・§7（フェーズ1）・§9・§12（RUST-07）、[contrib/request-splitting/](../../contrib/request-splitting/)、[packages/backend/test-baseline/compose.split.yml](../../packages/backend/test-baseline/compose.split.yml)
 
@@ -149,6 +149,7 @@ PING='curl -si -X POST http://127.0.0.1:61980/api/ping -H Content-Type:\ applica
 3. **Rust版の停止での自動切り戻し**: `$SPLIT stop rust` で `$PING` が `X-Engawa-Impl: node` で成功し続ける（照会エラー→`@engawa_node`、または upstream backup）。`$SPLIT start rust` で `fail_timeout`（10秒）以内に `rust` へ戻る（照会の復旧は最大1秒、upstream 側は fail_timeout 明けの1要求で再試行）。
 4. **手動切り戻し**: `contrib/request-splitting/routes-enabled/api-ping.conf` を退避し、`$SPLIT exec edge nginx -t` → `$SPLIT exec edge nginx -s reload`。`$PING` が `X-Engawa-Impl: node`。戻すときはファイルを戻して reload → `rust`。
 5. **全切り戻し**: `routes-enabled/` を空にして reload すると、全経路で `X-Engawa-Impl: node`（`/api/ping` のGET → 405 も含めて Node版と同じ応答）。
+6. **匿名GETのゲート**（Rust版に `/api/emojis` が入った後。RUST-06）: `routes-enabled/` に `api-emojis.conf` を置いて reload する。`curl -si http://127.0.0.1:61980/api/emojis` が `rust`、`-H 'Authorization: Bearer <token>'` 付き・`?i=<token>` 付き・`POST` が `node`。ゲートの判定だけは §9.1 で先に確かめてある。
 
 ### 検証の結果（2026-11-29）
 
@@ -182,7 +183,7 @@ PING='curl -si -X POST http://127.0.0.1:61980/api/ping -H Content-Type:\ applica
 本番の設定はリポジトリに無いため、適用は運用担当が行う。概略:
 
 1. engawa-backend を `127.0.0.1:3001` で systemd 起動し、**3001 がインターネットから届かないこと**を確認する。
-2. `contrib/request-splitting/` の `proxy-common.conf`・`routes.d/`・`routes-enabled/` を nginx コンテナの `/etc/nginx/engawa/` に見える形で配置する。
+2. `contrib/request-splitting/` の `proxy-common.conf`・`anon-gate.conf`・`routes.d/`・`routes-enabled/` を nginx コンテナの `/etc/nginx/engawa/` に見える形で配置する。
 3. `nginx-http.conf` を `http {}` から読み込ませる（Docker内から `web`/`rust` のサービス名で繋ぐなら `demo/templates/` のようにサーバー名を変える）。
 4. engawa の `server {}` に `include /etc/nginx/engawa/nginx-server.conf;` を足し、`nginx -t` → `nginx -s reload`。
 5. `routes-enabled/` は空のまま導入し、経路の有効化は §3 の手順で個別に行う。
@@ -194,28 +195,41 @@ PING='curl -si -X POST http://127.0.0.1:61980/api/ping -H Content-Type:\ applica
 
 この機構で未検証・未実施で、RUST-07（匿名GETの限定振り分け）で使う・確かめるもの:
 
-- **匿名GETの条件**: `GET /api/emojis` は「Authorizationヘッダーもクエリの `i` も無い要求」だけを Rust版へ送る（計画 §7）。認証情報のある要求は `if` + named location で Node版へ逃がす。`map` は http コンテキストのファイル（`nginx-http.conf` 相当）に入れる。例:
-
-  ```nginx
-  # http {} 側（nginx-http.conf に足す）
-  map "$http_authorization$arg_i" $engawa_anon { default 0; "" 1; }
-
-  # routes.d/api-emojis.conf（server {} 側に include される）
-  location = /api/emojis {
-      error_page 418 = @engawa_node;
-      if ($engawa_anon = 0) { return 418; }
-      auth_request /_engawa_ready_rust;
-      error_page 500 = @engawa_node;
-      proxy_pass http://engawa_split;
-      include /etc/nginx/engawa/proxy-common.conf;
-      access_log /var/log/nginx/engawa-split.log engawa_split;
-  }
-  # @engawa_node は nginx-server.conf にある共用 location を使う
-  ```
+- **匿名GETの条件**: 実装済み（2026-12-04、§9.1）。`GET /api/emojis` は「GET で、`Authorization` ヘッダーもクエリの `i` も無い要求」だけを Rust版へ送る（計画 §7）。
 
 - **段階的な割合振り分け**: 計画 §9 の 0→1→5→…% は `split_clients` で実現できる（`$request_id` などのハッシュで振り分け）。経路ファイル内で upstream を `split_clients` の結果に切り替える形を RUST-07 で決める。
 - **drain・復旧の実測記録**: この検証では stop/start での切り替わりを確認する。本番相当の drain・復旧時間の計測は RUST-07 の範囲。
 - **書き込み・WebSocket**: 対象外のまま。`engawa_split` へは振り分けない。
+
+### 9.1 匿名GETのゲート
+
+Node版は GET の要求の認証情報を、`Authorization: Bearer` か、クエリの `i` から読む（[ApiCallService.ts](../../packages/backend/src/server/api/ApiCallService.ts)）。そのどちらかがある要求、GET 以外の要求は Rust版へ送らない。
+
+| ファイル | 内容 |
+| --- | --- |
+| `nginx-http.conf` | `$engawa_args_token`（クエリに `i` のキーがあるか。値は見ない。`%` を含むキーは、Node版が復号して `i` と読みうるので「ある」とみなす）と、`$engawa_anon_get`（GET・`Authorization` なし・`$engawa_args_token` が 0 のときだけ 1） |
+| `anon-gate.conf` | `$engawa_anon_get` が 0 なら `return 418` → `error_page 418 = @engawa_node`。経路の location で `auth_request` より前に include する。rewrite の段階で判定するので、0 の要求は readiness の照会もせず、Rust版へ一度も届かない |
+| `routes.d/api-emojis.conf` | `/api/emojis` の経路。`anon-gate.conf` → readiness ゲート → `engawa_split`。**Rust版に `/api/emojis` が入るまで（RUST-06）`routes-enabled/` に置かない**（置くと Rust版の 404 が返る） |
+| `demo/templates/engawa.conf.template` | 検証環境の http 側の写しに同じ map を足した |
+
+`Authorization` は `Bearer` 以外の値でも「ある」とみなす（Node版は `Bearer` でなければクエリの `i` を読むが、入口では区別せず Node版へ送る方を選ぶ）。値が空のヘッダーは、nginx でも Node版でも無いのと同じに扱われる。
+
+**検証（2026-12-04、`nginx:1.29-alpine`、macOS の Docker Desktop）**: 本番用の `nginx-http.conf`・`nginx-server.conf`・`anon-gate.conf`・`routes.d/api-emojis.conf` をそのまま読み込み、`127.0.0.1:3000`（Node版の代わり）と `127.0.0.1:3001`（Rust版の代わり。`/healthz` を 200・503 に切り替えられる）に、受け取った要求を返すだけの server を同じ nginx に立てて確かめた。Node版・Rust版の本体と compose.split.yml は使っていない（Node版のイメージを作っていないため）。
+
+| 要求 | 届いた先 |
+| --- | --- |
+| `GET /api/emojis`（認証情報なし） | rust |
+| `Authorization: Bearer tok` / `Authorization: Basic …` | node |
+| `Authorization:`（値が空） | rust |
+| `?i=tok` / `?i=` / `?i` / `?a=1&i=tok` / `?%69=tok` | node |
+| `?ii=1&xi=2` / `?a=i`（`i` 以外のキー、値が `i`） | rust |
+| `POST /api/emojis` / `HEAD /api/emojis` | node |
+| `GET /api/emojis`、Rust版の `/healthz` が 503 | node（200 に戻すと rust） |
+| `POST /api/ping`（既存の経路）/ `GET /api/meta`（対象外） | rust / node（変わらない） |
+
+- Rust版へ送った要求に `Authorization` もクエリの `i` も無いことを、Rust版の代わりの server が受け取った値で確かめた。
+- `engawa-split.log` にクエリは記録されない（`$uri`）。
+- 検証環境のテンプレートを `ENGAWA_*` を埋めて展開し、`nginx -t` が通ることも確かめた。
 
 ## 10. 既知の制限
 
