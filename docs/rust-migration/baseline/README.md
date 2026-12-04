@@ -365,7 +365,7 @@ master のイベントループ遅延（`eld-report.mjs`。値は `monitorEventL
 
 次の手:
 
-1. **プロファイラを外して、ELD だけで soak を流す**（`compose.eld.yml` だけでは起動できないので、`compose.prof.yml` の `--inspect` を外した上書きが要る）。プロファイラの影響を除いた ELU・遅延で、稼働時間との関係をもう一度見る。再現しないことも含めて、2〜3回流して回数を残す。
+1. **プロファイラを外して、ELD だけで soak を流す**（`compose.eld.yml` だけでは起動できないので、`compose.prof.yml` の `--inspect` を外した上書きが要る）。プロファイラの影響を除いた ELU・遅延で、稼働時間との関係をもう一度見る。再現しないことも含めて、2〜3回流して回数を残す。11/27 と同じ負荷で比べる回は、`WEIGHTS` に 11/27 の重み（`results/c4230ed697-small-mix-*.k6.json` の `weights`）を渡す。
 2. **cgroup の抑制を時刻ごとに記録する。** `sampler.sh` は `cpu.stat` の `usage_usec` だけを読んでいる。`nr_throttled`・`throttled_usec` も1秒ごとに残せば、張り付きの秒と抑制が重なるかを確かめられる。
 3. 張り付きが再現したら、その前の数分の Mark-Compact の間隔と増分マーキングの長さ、抑制、chart の保存を並べる。再現しなければ、11/27 の長い張り付きは Docker Desktop の VM の状態（ほかの負荷・メモリの圧迫）によるものと見て、専用の Linux で測るときに確かめる（§5 の 4）。
 4. 遅いクエリのログによる増幅は、この回でも上乗せとして見えた（張り付いた秒の `writev`＋`sql-highlight` 約5%）。`maxQueryExecutionTime` と色付けの扱いは別のカード（設定で変えられるようにする、要判断）。
