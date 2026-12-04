@@ -222,7 +222,7 @@ cmd_matrix() {
 	local rates=("$@")
 	[ ${#rates[@]} -eq 0 ] && rates=(25 50 100)
 	local main_rate=${BASELINE_MAIN_RATE:-50} repeat=${BASELINE_REPEAT:-3} side_repeat=${BASELINE_SIDE_REPEAT:-1}
-	local scenarios=(emojis_anon meta_anon ltl_anon notes_show_anon users_show_anon htl_auth i_auth notifications_auth mix)
+	local scenarios=(emojis_anon hashtags_trend_anon meta_anon ltl_anon notes_show_anon users_show_anon htl_auth i_auth notifications_auth mix)
 	local users; users=$(node -e 'console.log(require("./fixture/fixture.json").users.length)')
 	for s in "${scenarios[@]}"; do
 		for r in "${rates[@]}"; do

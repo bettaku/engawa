@@ -27,8 +27,9 @@ function loadWeights() {
 	try {
 		return JSON.parse(open('/fixture/weights.json')).weights;
 	} catch {
-		// 本番のアクセスログを集計する前の仮の重み。README「重みを本番に合わせる」で置き換える
-		return { htl_auth: 30, notes_show_anon: 15, i_auth: 15, notifications_auth: 10, ltl_anon: 10, users_show_anon: 8, meta_anon: 7, emojis_anon: 5 };
+		// 本番のアクセスログ（2026-11-27〜12-03、約6.5日）の件数。docs/rust-migration/baseline/README.md §4.7。
+		// 別の期間のログで測るときは README「重みを本番に合わせる」の手順で fixture/weights.json を置く
+		return { hashtags_trend_anon: 7606, htl_auth: 1453, users_show_anon: 469, ltl_anon: 424, emojis_anon: 143, meta_anon: 95, i_auth: 92, notes_show_anon: 75, notifications_auth: 2 };
 	}
 }
 
@@ -58,6 +59,8 @@ export const ENDPOINTS = {
 	ping: () => post('ping', {}, 'ping'),
 	// RUST-06 の最初の対象。認証情報なしのGETだけをRustへ振り分ける予定
 	emojis_anon: () => http.get(`${TARGET}/api/emojis`, { headers: headers(), tags: { name: 'emojis_anon' } }),
+	// 本番の /api の要求の約半分（§4.7）。認証なしのGETで、cacheSec 60
+	hashtags_trend_anon: () => http.get(`${TARGET}/api/hashtags/trend`, { headers: headers(), tags: { name: 'hashtags_trend_anon' } }),
 	meta_anon: () => post('meta', { detail: false }, 'meta_anon'),
 	ltl_anon: () => post('notes/local-timeline', { limit: 10 }, 'ltl_anon'),
 	notes_show_anon: () => post('notes/show', { noteId: rnd(fixture.publicNoteIds) }, 'notes_show_anon'),
