@@ -6,6 +6,7 @@
 import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { errors } from '@elastic/elasticsearch';
+import { In } from 'typeorm';
 import type { FollowingsRepository, MiNote, MiUser, NoteReactionsRepository, NotesRepository, UsersRepository, UserProfilesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { loadConfig } from '@/config.js';
@@ -15,6 +16,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { SearchService } from '@/core/SearchService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { AppLockService } from '@/core/AppLockService.js';
+import { CacheService } from '@/core/CacheService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 
 function responseError(statusCode: number) {
@@ -78,6 +80,57 @@ class FakeElasticsearch {
 	public indexed(id: string) {
 		return this.docs.get(id)?.document ?? null;
 	}
+
+	/** 最後に受け取った検索クエリ */
+	public lastQuery: Record<string, any> | null = null;
+
+	/** 検索で使うクエリDSLの一部（bool/term/terms/ids/range/exists/wildcard）を評価する */
+	public async search({ query, size }: { query: Record<string, any>; size: number }) {
+		this.lastQuery = query;
+		const hits = [...this.docs.entries()]
+			.filter(([id, { document }]) => document != null && this.match(query, id, document))
+			.sort(([, a], [, b]) => (b.document?.createdAt as number) - (a.document?.createdAt as number))
+			.slice(0, size)
+			.map(([id]) => ({ _id: id }));
+		return { hits: { hits } };
+	}
+
+	private match(query: Record<string, any>, id: string, doc: Record<string, any>): boolean {
+		const [[type, body]] = Object.entries(query);
+		switch (type) {
+			case 'bool': {
+				const must = (body.must ?? []).every((q: any) => this.match(q, id, doc));
+				const mustNot = (body.must_not ?? []).some((q: any) => this.match(q, id, doc));
+				const shouldCount = (body.should ?? []).filter((q: any) => this.match(q, id, doc)).length;
+				const minShould = body.minimum_should_match ?? 0;
+				return must && !mustNot && shouldCount >= minShould;
+			}
+			case 'term': {
+				const [[field, value]] = Object.entries(body);
+				if (value === undefined) throw new Error(`term ${field} is undefined`);
+				return ([] as unknown[]).concat(doc[field]).includes(value);
+			}
+			case 'terms': {
+				const [[field, values]] = Object.entries(body) as [string, unknown[]][];
+				if (values.some(v => v === undefined)) throw new Error(`terms ${field} has undefined`);
+				return ([] as unknown[]).concat(doc[field]).some(v => values.includes(v));
+			}
+			case 'ids': return body.values.includes(id);
+			case 'exists': return doc[body.field] != null && !(Array.isArray(doc[body.field]) && doc[body.field].length === 0);
+			case 'range': {
+				const [[field, cond]] = Object.entries(body) as [string, Record<string, number>][];
+				const v = doc[field];
+				return (cond.lt == null || v < cond.lt) && (cond.gt == null || v > cond.gt);
+			}
+			case 'wildcard': {
+				const [[field, pattern]] = Object.entries(body) as [string, string][];
+				const re = new RegExp(`^${pattern.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+				return typeof doc[field] === 'string' && re.test(doc[field]);
+			}
+			case 'simple_query_string': return false;
+			default: throw new Error(`unsupported query: ${type}`);
+		}
+	}
 }
 
 describe('SearchService (Elasticsearch)', () => {
@@ -87,6 +140,8 @@ describe('SearchService (Elasticsearch)', () => {
 	let notesRepository: NotesRepository;
 	let usersRepository: UsersRepository;
 	let userProfilesRepository: UserProfilesRepository;
+	let followingsRepository: FollowingsRepository;
+	let noteReactionsRepository: NoteReactionsRepository;
 	let es: FakeElasticsearch;
 
 	let alice: MiUser;
@@ -162,6 +217,8 @@ describe('SearchService (Elasticsearch)', () => {
 		notesRepository = app.get(DI.notesRepository);
 		usersRepository = app.get(DI.usersRepository);
 		userProfilesRepository = app.get(DI.userProfilesRepository);
+		followingsRepository = app.get(DI.followingsRepository);
+		noteReactionsRepository = app.get(DI.noteReactionsRepository);
 
 		alice = await createUser({ host: null, isIndexable: true });
 		notIndexable = await createUser({ host: null, isIndexable: false });
@@ -361,6 +418,113 @@ describe('SearchService (Elasticsearch)', () => {
 		await notesRepository.update(target.id, { text: 'edited', updatedAt: new Date() });
 		await service.syncNoteIndex(target.id);
 		expect(es.indexed(target.id)).toMatchObject({ text: 'edited' });
+	});
+
+	describe('searchableBy', () => {
+		// author をフォローしている follower、author がフォローしている followee（author をフォローしていない）、
+		// reacted のノートにリアクションした reactor、どれでもない stranger
+		let author: MiUser;
+		let follower: MiUser;
+		let followee: MiUser;
+		let reactor: MiUser;
+		let stranger: MiUser;
+		let notes: Record<'public' | 'followers' | 'reacted' | 'limited', MiNote>;
+		const keyword = 'searchablebykeyword';
+
+		async function follow(from: MiUser, to: MiUser) {
+			await followingsRepository.insert({
+				id: idService.gen(),
+				followerId: from.id,
+				followeeId: to.id,
+				followerHost: from.host,
+				followeeHost: to.host,
+			});
+			await app.get(CacheService).userFollowingsCache.delete(from.id);
+		}
+
+		async function search(me: MiUser | null) {
+			const found = await service.searchNote(keyword, me, {}, { limit: 100 });
+			return new Set(found.map(n => n.id));
+		}
+
+		function searchableOf(ids: Set<string>) {
+			return Object.entries(notes).filter(([, n]) => ids.has(n.id)).map(([k]) => k).sort();
+		}
+
+		beforeAll(async () => {
+			author = await createUser({ host: null, isIndexable: true });
+			follower = await createUser({ host: null, isIndexable: true });
+			followee = await createUser({ host: null, isIndexable: true });
+			reactor = await createUser({ host: null, isIndexable: true });
+			stranger = await createUser({ host: null, isIndexable: true });
+			await follow(follower, author);
+			await follow(author, followee);
+		});
+
+		beforeEach(async () => {
+			notes = {
+				public: await createNote({ text: `${keyword} public`, searchableBy: 'public' }, author),
+				followers: await createNote({ text: `${keyword} followers`, searchableBy: 'followers' }, author),
+				reacted: await createNote({ text: `${keyword} reacted`, searchableBy: 'reacted' }, author),
+				limited: await createNote({ text: `${keyword} limited`, searchableBy: 'limited' }, author),
+			};
+			await noteReactionsRepository.insert({ id: idService.gen(), userId: reactor.id, noteId: notes.reacted.id, reaction: '👍' });
+			for (const note of Object.values(notes)) await service.syncNoteIndex(note.id);
+		});
+
+		afterEach(async () => {
+			await noteReactionsRepository.createQueryBuilder().delete().execute();
+		});
+
+		afterAll(async () => {
+			await usersRepository.delete({ id: In([author.id, follower.id, followee.id, reactor.id, stranger.id]) });
+		});
+
+		test('投稿者は自分のノートをすべて検索できる（reacted も含む）', async () => {
+			expect(searchableOf(await search(author))).toEqual(['followers', 'limited', 'public', 'reacted']);
+		});
+
+		test('投稿者をフォローしている人は followers を検索できる', async () => {
+			expect(searchableOf(await search(follower))).toEqual(['followers', 'public']);
+		});
+
+		test('投稿者がフォローしているだけの人は followers を検索できない', async () => {
+			expect(searchableOf(await search(followee))).toEqual(['public']);
+		});
+
+		test('リアクションした人は reacted を検索できる', async () => {
+			expect(searchableOf(await search(reactor))).toEqual(['public', 'reacted']);
+		});
+
+		test('関係のない人は public だけを検索できる', async () => {
+			expect(searchableOf(await search(stranger))).toEqual(['public']);
+		});
+
+		test('ログインしていなければ public だけを検索でき、undefined の条件を作らない', async () => {
+			// FakeElasticsearch は term/terms に undefined があると例外を投げる
+			expect(searchableOf(await search(null))).toEqual(['public']);
+			expect(es.lastQuery?.bool.must).toContainEqual({ term: { searchableBy: 'public' } });
+		});
+
+		test('索引の searchableBy が古くても、DBの値で判定し直す', async () => {
+			await notesRepository.update(notes.public.id, { searchableBy: 'limited' });
+			expect(searchableOf(await search(stranger))).toEqual([]);
+		});
+
+		test('フォローが多くても打ち切らず、terms を分割して渡す', async () => {
+			const cacheService = app.get(CacheService);
+			const many = Object.fromEntries(Array.from({ length: 25000 }, (_, i) => [`dummy${i}`, { withReplies: false }]));
+			void cacheService.userFollowingsCache.fetch;
+			const spy = vi.spyOn(cacheService.userFollowingsCache, 'fetch').mockResolvedValueOnce({ ...many, [author.id]: { withReplies: false } });
+
+			try {
+				expect(searchableOf(await search(stranger))).toEqual(['followers', 'public']);
+				const terms = JSON.stringify(es.lastQuery).match(/"terms":\{"userId":\[[^\]]*\]/g) ?? [];
+				expect(terms.length).toBe(3);
+			} finally {
+				spy.mockRestore();
+			}
+		});
 	});
 });
 

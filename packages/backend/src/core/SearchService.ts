@@ -13,7 +13,7 @@ import { isQuote, isRenote } from '@/misc/is-renote.js';
 import { isUserRelated } from '@/misc/is-user-related.js';
 import { sqlLikeEscape } from '@/misc/sql-like-escape.js';
 import { MiNote } from '@/models/Note.js';
-import type { DriveFilesRepository, FollowingsRepository, NotesRepository, UsersRepository } from '@/models/_.js';
+import type { DriveFilesRepository, NoteReactionsRepository, NotesRepository, UsersRepository } from '@/models/_.js';
 import { MiUser } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
 import { QueryService } from '@/core/QueryService.js';
@@ -48,6 +48,27 @@ export type SearchPagination = {
 
 /** 索引に入れる公開範囲 */
 const INDEXABLE_VISIBILITIES: readonly MiNote['visibility'][] = ['home', 'public'];
+
+/**
+ * Elasticsearchの`terms`/`ids`クエリ1つに入れる値の数の上限。
+ * 既定の`index.max_terms_count`（65536）を超えないように分割する。
+ */
+const ES_TERMS_CHUNK_SIZE = 10000;
+
+function chunk<T>(xs: readonly T[], size: number): T[][] {
+	const chunks: T[][] = [];
+	for (let i = 0; i < xs.length; i += size) chunks.push(xs.slice(i, i + size));
+	return chunks;
+}
+
+/** 検索する人から見た、searchableBy の判定に使う関係 */
+type SearchableByContext = {
+	meId: MiUser['id'];
+	/** 検索する人がフォローしているユーザー */
+	followeeIds: Set<MiUser['id']>;
+	/** 検索する人がリアクションした、searchableBy が reacted のノート */
+	reactedNoteIds: Set<MiNote['id']>;
+};
 
 /**
  * 索引の世代として使う、DBの現在時刻（マイクロ秒）。
@@ -99,8 +120,8 @@ export class SearchService {
 		@Inject(DI.driveFilesRepository)
 		private driveFilesRepository: DriveFilesRepository,
 
-		@Inject(DI.followingsRepository)
-		private followingsRepository: FollowingsRepository,
+		@Inject(DI.noteReactionsRepository)
+		private noteReactionsRepository: NoteReactionsRepository,
 
 		private cacheService: CacheService,
 		private queryService: QueryService,
@@ -456,6 +477,97 @@ export class SearchService {
 	}
 
 	@bindThis
+	private async fetchSearchableByContext(me: MiUser): Promise<SearchableByContext> {
+		const [followings, reactions] = await Promise.all([
+			// 件数で打ち切らない。打ち切るとフォローの多い人は一部の followers のノートを検索できなくなる
+			this.cacheService.userFollowingsCache.fetch(me.id),
+			this.noteReactionsRepository.createQueryBuilder('reaction')
+				.select('reaction.noteId', 'noteId')
+				.innerJoin('reaction.note', 'note')
+				.where('reaction.userId = :meId', { meId: me.id })
+				.andWhere('note.searchableBy = \'reacted\'')
+				.getRawMany<{ noteId: MiNote['id'] }>(),
+		]);
+
+		return {
+			meId: me.id,
+			followeeIds: new Set(Object.keys(followings)),
+			reactedNoteIds: new Set(reactions.map(r => r.noteId)),
+		};
+	}
+
+	/**
+	 * searchableBy の条件（Elasticsearch用）。SQL版の generateSearchableByQuery と同じ判定にする。
+	 * - public: 誰でも
+	 * - followers: 投稿者と、投稿者をフォローしている人
+	 * - reacted: 投稿者と、そのノートにリアクションした人
+	 * - limited: 投稿者だけ
+	 * ログインしていなければ public だけ。
+	 */
+	@bindThis
+	private generateSearchableByFilter(ctx: SearchableByContext | null): Record<string, unknown> {
+		if (ctx == null) return { term: { searchableBy: 'public' } };
+
+		const should: Record<string, unknown>[] = [
+			{ term: { searchableBy: 'public' } },
+			{
+				bool: {
+					must: [
+						{ terms: { searchableBy: ['followers', 'reacted', 'limited'] } },
+						{ term: { userId: ctx.meId } },
+					],
+				},
+			},
+		];
+
+		if (ctx.followeeIds.size > 0) {
+			should.push({
+				bool: {
+					must: [
+						{ term: { searchableBy: 'followers' } },
+						{
+							bool: {
+								should: chunk([...ctx.followeeIds], ES_TERMS_CHUNK_SIZE).map(ids => ({ terms: { userId: ids } })),
+								minimum_should_match: 1,
+							},
+						},
+					],
+				},
+			});
+		}
+
+		if (ctx.reactedNoteIds.size > 0) {
+			should.push({
+				bool: {
+					must: [
+						{ term: { searchableBy: 'reacted' } },
+						{
+							bool: {
+								should: chunk([...ctx.reactedNoteIds], ES_TERMS_CHUNK_SIZE).map(ids => ({ ids: { values: ids } })),
+								minimum_should_match: 1,
+							},
+						},
+					],
+				},
+			});
+		}
+
+		return { bool: { should, minimum_should_match: 1 } };
+	}
+
+	@bindThis
+	private isSearchableBy(note: MiNote, ctx: SearchableByContext | null): boolean {
+		if (note.searchableBy === 'public') return true;
+		if (ctx == null) return false;
+		switch (note.searchableBy) {
+			case 'followers': return note.userId === ctx.meId || ctx.followeeIds.has(note.userId);
+			case 'reacted': return note.userId === ctx.meId || ctx.reactedNoteIds.has(note.id);
+			case 'limited': return note.userId === ctx.meId;
+			default: return false;
+		}
+	}
+
+	@bindThis
 	private async searchNoteByElasticSearch(q: string, me: MiUser | null, opts: SearchOpts, pagination: SearchPagination): Promise<MiNote[]> {
 		const filter: any = {
 			bool: {
@@ -572,44 +684,8 @@ export class SearchService {
 			}
 		};
 
-		const followerIds = await this.followingsRepository.createQueryBuilder('following')
-			.andWhere('following."followeeId" = :meId', { meId: me?.id })
-			.innerJoinAndSelect('following.follower', 'follower')
-			.limit(1000)
-			.getMany();
-
-		filter.bool.must.push({
-			bool: {
-				should: [
-					{ term: { searchableBy: 'public' } },
-					{
-						bool: {
-							must: [
-								{ term: { searchableBy: 'limited' } },
-								{ term: { userId: me?.id } },
-							],
-						},
-					},
-					{
-						bool: {
-							must: [
-								{ term: { searchableBy: 'followers' } },
-								{
-									bool: {
-										should: [
-											{ term: { userId: me?.id } },
-											{ terms: { userId: followerIds.map(f => f.follower?.id ) } },
-										],
-										minimum_should_match: 1,
-									},
-								},
-							],
-						},
-					},
-				],
-				minimum_should_match: 1,
-			},
-		});
+		const searchableByContext = me ? await this.fetchSearchableByContext(me) : null;
+		filter.bool.must.push(this.generateSearchableByFilter(searchableByContext));
 
 		const res = await this.elasticsearch?.search({
 			index: this.elasticsearchNoteIndex as string,
@@ -632,6 +708,8 @@ export class SearchService {
 		const notes = (await this.notesRepository.findBy({
 			id: In(noteIds),
 		})).filter(note => {
+			// 索引の searchableBy が古い場合に備えて、DBの値で判定し直す
+			if (!this.isSearchableBy(note, searchableByContext)) return false;
 			if (me && isUserRelated(note, userIdWhoBlockingMe)) return false;
 			if (me && isUserRelated(note, userIdWhoMeMuting)) return false;
 			return true;
