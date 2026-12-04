@@ -1,0 +1,8 @@
+# packages/backend-rs/Dockerfile 専用（BuildKit は <Dockerfile>.dockerignore を優先して読む）。
+# リポジトリのルートを context にするので、必要なファイルだけを送る。
+*
+!packages/backend-rs/rust-toolchain.toml
+!packages/backend-rs/Cargo.toml
+!packages/backend-rs/Cargo.lock
+!packages/backend-rs/src
+!packages/backend/config.schema.json
