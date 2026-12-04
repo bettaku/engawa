@@ -29,9 +29,10 @@ client --> nginx
 
 | ファイル | 置き場所（例） | 役割 |
 | --- | --- | --- |
-| `nginx-http.conf` | `conf.d/` など `http {}` 内 | upstream・`$engawa_impl` の map・`engawa_split` ログ形式 |
+| `nginx-http.conf` | `conf.d/` など `http {}` 内 | upstream・`$engawa_impl` と匿名GETの判定（`$engawa_anon_get`）の map・`engawa_split` ログ形式 |
 | `nginx-server.conf` | engawa の `server {}` 内 | `X-Engawa-Impl` 応答ヘッダーと `routes-enabled/` の include |
 | `proxy-common.conf` | `/etc/nginx/engawa/` | 振り分け経路の共通proxy設定 |
+| `anon-gate.conf` | `/etc/nginx/engawa/` | 匿名GETだけを Rust版へ送るゲート。認証情報のある要求・GET 以外を `@engawa_node` へ回す。判定の map は `nginx-http.conf` |
 | `routes.d/<経路>.conf` | `/etc/nginx/engawa/routes.d/` | 経路ごとの `location` 定義 |
 | `routes-enabled/<経路>.conf` | `/etc/nginx/engawa/routes-enabled/` | 有効化したい経路だけ置く。中身は `routes.d` への `include` 1行 |
 | `demo/` | — | `packages/backend/test-baseline/compose.split.yml` が使う検証用一式 |
@@ -39,7 +40,7 @@ client --> nginx
 ## 本番への適用（人が行う操作。手順の詳細は runbook）
 
 1. engawa-backend を `127.0.0.1:3001`（ループバックのみ）で起動する。
-2. `proxy-common.conf`、`routes.d/`、`routes-enabled/` を `/etc/nginx/engawa/` に配置する。
+2. `proxy-common.conf`、`anon-gate.conf`、`routes.d/`、`routes-enabled/` を `/etc/nginx/engawa/` に配置する。
 3. `nginx-http.conf` を `http {}` に読み込ませる（サーバー名が `127.0.0.1` 以外なら直す）。
 4. engawa の `server {}` に `include /etc/nginx/engawa/nginx-server.conf;` を足す。
 5. `nginx -t` → `nginx -s reload`。`routes-enabled/` が空なら動作は導入前と同じ。
@@ -71,7 +72,7 @@ nginx -t && nginx -s reload
 - Rust版のプロセス自体が止まった場合は、照会エラー（→ Node版）と upstream backup の両方で Node版へ戻る。
 - 送信済みの要求は別実装へ再送しない（計画 §9）。`non_idempotent` は付けない。auth_request の照会は転送前なので、要求が Rust版へ届く前に Node版へ回る分にはこの制約に反しない。
 - アプリケーション由来の5xx（Rust版が応答したエラー）は backup へ回さず、そのまま返す。Node版でも同じエラーになる前提で、入口で隠さない。
-- `GET /api/emojis` のような匿名GET限定の振り分け（RUST-07）は、認証情報のある要求を Node版へ逃がす条件を経路ファイルに足す（`if` + named location。runbook §9 の例）。
+- `GET /api/emojis` のような匿名GET限定の振り分け（RUST-07）は、経路ファイルの location で `anon-gate.conf` を `auth_request` より前に include する（`routes.d/api-emojis.conf`）。`Authorization` ヘッダーかクエリの `i` がある要求、GET 以外の要求は、readiness の照会もせずに Node版が処理する。`routes.d/api-emojis.conf` は、Rust版に `/api/emojis` が入るまで（RUST-06）`routes-enabled/` に置かない。
 
 ## 検証環境
 
