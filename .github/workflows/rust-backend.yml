@@ -105,9 +105,9 @@ jobs:
         working-directory: ${{ env.WORKDIR }}
         run: ${{ matrix.cmd }}
 
-  # c14: Rust版を起動し、Node版と同じ契約fixture（test/fixtures/contract/ping）を当てる。
-  # 実行口は CONTRACT_BASE_URL（docs/rust-migration/e2e-adapter.md）。pingの要求はDB・
-  # tokenを使わないが、今後のfixture（seed・tokenを使う要求）に備えてDB・Redisは立てておく。
+  # Rust版を起動し、Node版と同じ契約fixture（test/fixtures/contract/ping・emojis）を当てる。
+  # 実行口は CONTRACT_BASE_URL（docs/rust-migration/e2e-adapter.md）。emojisはseedの行を
+  # CONTRACT_PREPARE=sql でDBに入れる。
   contract:
     name: contract (Rust backend)
     needs: detect-changes
@@ -118,8 +118,9 @@ jobs:
         image: postgres:15
         env:
           POSTGRES_DB: test-cherrypick
-          POSTGRES_PASSWORD: postgres
           POSTGRES_USER: postgres
+          # Rust版は .config/test.yml（pass: ''）で接続するので、test-backend.yml と同じく trust にする
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["54312:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres"
@@ -157,7 +158,7 @@ jobs:
       - name: Start engawa-backend
         working-directory: ${{ env.WORKDIR }}
         # NODE_ENV=testで .config/test.yml（port: 61812）を読む。DB/Redisはlazy接続なので
-        # 起動を待たせる必要はないが、fixtureを増やしたときのためにserviceは立ててある。
+        # スキーマを後から作っても、要求のたびに読むだけなので問題ない。
         run: |
           NODE_ENV=test nohup ./target/debug/engawa-backend > engawa-backend.log 2>&1 &
           echo $! > engawa-backend.pid
@@ -176,6 +177,23 @@ jobs:
           CONTRACT_BASE_URL: http://127.0.0.1:61812/
           CONTRACT_OUTPUT_DIR: ${{ github.workspace }}/contract-actual-rust
         run: pnpm --filter backend vitest:e2e test/e2e/contract-ping.ts
+      # RUST-06: Rust版が受け持つのは匿名の GET /api/emojis だけ（token付き・GET以外は入口でNode.js版へ回す。
+      # contrib/request-splitting/anon-gate.conf）。その要求だけを CONTRACT_CASES で選ぶ。
+      # スキーマは migration を流す代わりに、CIで migration と一致を確かめている schema/schema.sql から作る。
+      - name: Create the schema for the emojis contract
+        run: psql -v ON_ERROR_STOP=1 -q -f packages/backend/schema/schema.sql postgres://postgres@127.0.0.1:54312/test-cherrypick
+      - name: Run emojis contract cases against Rust (anonymous GET only)
+        env:
+          CONTRACT_BASE_URL: http://127.0.0.1:61812/
+          CONTRACT_PREPARE: sql
+          CONTRACT_DATABASE_URL: postgres://postgres@127.0.0.1:54312/test-cherrypick
+          CONTRACT_CASES: emojis/get/anonymous,emojis/get/unknown-param
+          CONTRACT_OUTPUT_DIR: ${{ github.workspace }}/contract-actual-rust
+        run: pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts
+      - name: Show engawa-backend log
+        if: ${{ failure() }}
+        working-directory: ${{ env.WORKDIR }}
+        run: cat engawa-backend.log
       - name: Upload actual contract responses
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

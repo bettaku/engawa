@@ -46,6 +46,15 @@ export function contractSuite(opts: ContractSuiteOptions): void {
 		throw new Error('CONTRACT_UPDATE=1 is not allowed on CI. Record the responses locally and commit the diff');
 	}
 	const outputDir = process.env.CONTRACT_OUTPUT_DIR;
+	// CONTRACT_CASES があれば、カンマ区切りで並べたidの要求だけを送り、他はskipにする。
+	// 一部の要求だけを受け持つtarget（RUST-06のRust版は匿名GETだけ）に向けるときに使う
+	const onlyCases = parseCaseFilter(process.env.CONTRACT_CASES);
+	if (onlyCases != null) {
+		const unknown = [...onlyCases].filter(id => !opts.cases.some(c => c.id === id));
+		// 別fixtureのidを並べてもよい（同じ値を全fixtureに渡せるように）。ただしこのfixtureの名前で始まるidは打ち間違いなので止める
+		const typo = unknown.filter(id => id.startsWith(`${opts.name}/`));
+		if (typo.length > 0) throw new Error(`CONTRACT_CASES has unknown case ids for ${opts.name}: ${typo.join(', ')}`);
+	}
 	const responsesPath = fileURLToPath(new URL(`../fixtures/contract/${opts.name}/responses.json`, import.meta.url));
 
 	const recordedCases = opts.cases.filter(c => c.recorded !== false);
@@ -97,6 +106,9 @@ export function contractSuite(opts: ContractSuiteOptions): void {
 		// test.eachはケースの項目しか渡さない（contextはtest.for）。tokenが無い場合のskipにcontextが要る
 		for (const c of opts.cases) {
 			test(`${c.id}: ${c.name}`, async t => {
+				if (onlyCases != null && !onlyCases.has(c.id)) {
+					return t.skip('CONTRACT_CASES does not include this case');
+				}
 				const p = current();
 				const needed = requiredToken(c.request.auth);
 				if (needed != null && p.tokens[needed] == null) {
@@ -125,4 +137,9 @@ export function contractSuite(opts: ContractSuiteOptions): void {
 
 		opts.extraTests?.({ prepared: current });
 	});
+}
+
+function parseCaseFilter(value: string | undefined): Set<string> | null {
+	if (value == null || value.trim() === '') return null;
+	return new Set(value.split(',').map(s => s.trim()).filter(s => s !== ''));
 }

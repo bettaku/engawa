@@ -28,6 +28,7 @@
 
 pub mod config;
 pub mod db;
+pub mod emoji;
 pub mod error;
 pub mod http;
 pub mod logging;
