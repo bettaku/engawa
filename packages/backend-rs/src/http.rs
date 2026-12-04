@@ -8,6 +8,9 @@
 //! **RUST-05の最小サーバー。** 既存のHTTP・SDK契約を壊さないように、共通処理をTowerレイヤーで作る。
 //! - `POST /api/ping` → `{"pong": <epoch ms>}`（`packages/backend/src/server/api/endpoints/ping.ts`互換）。
 //! - `GET /api/ping` → 405 + `{ error: { ... METHOD_NOT_ALLOWED } }`（pingは`allowGet`未設定。Node版と同じ）。
+//! - `GET /api/emojis`（**認証情報のない GET だけ**。RUST-06）→ `{"emojis": [...]}` + `Cache-Control: public, max-age=3600`
+//!   （`emojis.ts` + `ApiCallService`の`cacheSec`互換）。それ以外（token付き・GET以外）は 501。入口のnginxが
+//!   Node.js版へ回す前提（`contrib/request-splitting/anon-gate.conf`）で、ここへは来ない。
 //! - `GET /healthz` → readiness。**DB `SELECT 1` + Redis `PING` + ready** → 200 / 503。`Cache-Control: no-store`（`HealthServerService`互換）。
 //! - 未知の`/api/*` → 404 `UNKNOWN_API_ENDPOINT`。`/api`以下の非2xxは`{ error: { message, code, id, kind } }`（`http-errors.ts`互換）。
 //! - CORS `origin: '*'`（`@fastify/cors`）。`/api`は`Cache-Control: private, max-age=0, must-revalidate`。
@@ -24,7 +27,7 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower_http::cors::CorsLayer;
@@ -96,6 +99,15 @@ pub mod api_errors {
         "client",
         413,
     );
+    /// Rust版がまだ処理しない要求（RUST-06の`/api/emojis`の token付き・GET以外）。Node.js版には無いエラー。
+    /// 入口（nginxの`anon-gate.conf`）がこれらをNode.js版へ回すので、本番では返らない前提。
+    pub const NOT_HANDLED_BY_RUST: ApiErrorDef = (
+        "This request is not handled by the Rust backend. Send it to the Node.js backend.",
+        "NOT_HANDLED_BY_RUST",
+        "0b6f3f0e-6f0c-4a63-9d3e-8a2f6c1d9e47",
+        "server",
+        501,
+    );
     /// `INTERNAL_ERROR`.
     pub const INTERNAL_ERROR: ApiErrorDef = (
         "Internal error occurred. Please contact us if the error persists.",
@@ -141,6 +153,8 @@ pub fn app(state: AppState) -> Router {
                 .get(api_ping_get)
                 .fallback(api_method_not_allowed),
         )
+        // emojisは`allowGet`+`cacheSec: 3600`。メソッドの判定はhandlerで行う（HEADもGETのrouteに入るため）。
+        .route("/emojis", any(api_emojis))
         .fallback(api_unknown_endpoint)
         .layer(axum::middleware::from_fn(api_cache_control));
 
@@ -176,13 +190,95 @@ pub fn app(state: AppState) -> Router {
 }
 
 /// `/api`の`Cache-Control`。`/api`以下だけに付ける。
+///
+/// handlerが付けた値（`cacheSec`の`public, max-age=N`）は残す。Node版も`onRequest`で既定値を付け、
+/// `ApiCallService`が後から上書きする。
 async fn api_cache_control(req: Request, next: Next) -> Response {
     let mut resp = next.run(req).await;
-    resp.headers_mut().insert(
+    resp.headers_mut()
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static(API_CACHE_CONTROL));
+    resp
+}
+
+/// `emojis.ts`の`cacheSec`。
+const EMOJIS_CACHE_CONTROL: &str = "public, max-age=3600";
+
+/// 要求が認証情報を持ちうるか。入口の`$engawa_anon_get`（`contrib/request-splitting/nginx-http.conf`）と
+/// 同じ境界にする: 空でない`Authorization`ヘッダー、またはクエリのキー`i`（デコード後）。
+///
+/// Node版の`ApiCallService`は`Bearer `で始まらない`Authorization`を token と見なさない（匿名扱い）が、
+/// Rust版ではそれも処理しない。ここで token を検証しないので、迷う要求はNode.js版に任せる。
+fn has_credentials(parts: &axum::http::request::Parts) -> bool {
+    let auth = parts
+        .headers
+        .get(header::AUTHORIZATION)
+        .is_some_and(|v| !v.as_bytes().is_empty());
+    let query_token = parts
+        .uri
+        .query()
+        .is_some_and(|q| url::form_urlencoded::parse(q.as_bytes()).any(|(k, _)| k == "i"));
+    auth || query_token
+}
+
+/// `GET /api/emojis`（RUST-06）。認証情報のない GET だけを処理する。
+///
+/// - ローカルの絵文字を`category ASC, name ASC`で`packSimple`して`{ emojis }`で返す。
+/// - 匿名のGETなので`Cache-Control: public, max-age=3600`（`ApiCallService`の`cacheSec`）。
+/// - 定義にないクエリは無視する（`emojis.ts`の`paramDef`はプロパティなし・追加を禁止しない）。
+/// - token付き・GET以外（HEAD・POSTを含む）は 501 `NOT_HANDLED_BY_RUST`。入口がNode.js版へ回す。
+async fn api_emojis(State(state): State<AppState>, req: Request) -> Response {
+    let (parts, _body) = req.into_parts();
+    if parts.method != Method::GET || has_credentials(&parts) {
+        return json_response(
+            StatusCode::NOT_IMPLEMENTED,
+            error_body(api_errors::NOT_HANDLED_BY_RUST),
+        );
+    }
+
+    let rows = match crate::emoji::list_local(&state.db).await {
+        Ok(rows) => rows,
+        Err(e) => return internal_error("emojis", &e),
+    };
+    let emojis: Vec<crate::emoji::EmojiSimple> = rows
+        .into_iter()
+        .map(crate::emoji::EmojiRow::pack_simple)
+        .collect();
+
+    let mut resp = match serde_json::to_string(&serde_json::json!({ "emojis": emojis })) {
+        Ok(body) => (StatusCode::OK, body).into_response(),
+        Err(e) => return internal_error("emojis", &e),
+    };
+    let headers = resp.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(JSON_CONTENT_TYPE),
+    );
+    headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static(API_CACHE_CONTROL),
+        HeaderValue::from_static(EMOJIS_CACHE_CONTROL),
     );
     resp
+}
+
+/// 500 `INTERNAL_ERROR`。Node版の`#onExecError`と同じく、追跡用のIDだけを`info.e.id`で返し、
+/// 例外の内容はログにだけ出す。
+fn internal_error(endpoint: &str, err: &dyn std::fmt::Display) -> Response {
+    let err_id = uuid::Uuid::new_v4().to_string();
+    tracing::error!(ep = endpoint, err_id = %err_id, error = %err, "internal error occurred");
+    let def = api_errors::INTERNAL_ERROR;
+    json_response(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({
+            "error": {
+                "message": def.0,
+                "code": def.1,
+                "id": def.2,
+                "kind": def.3,
+                "info": { "e": { "id": err_id } },
+            }
+        }),
+    )
 }
 
 /// `POST /api/ping`. `ping.ts`の`paramDef={type:"object",properties:{},required:[]}` + `additionalProperties`非禁止。

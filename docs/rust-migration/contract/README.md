@@ -119,6 +119,8 @@ E2Eの起動とfixtureの投入を分ける。案は次のとおり。
 
 ### 段階3: Node.jsとRustの両方で比較（RUST-06）
 
+> **2026-12-04の実装（RUST-06）**: 専用workflowは置かず、既存の`rust-backend.yml`の`contract`ジョブで、Rust版に`emojis/get/anonymous`・`emojis/get/unknown-param`の2要求を当てる（`CONTRACT_CASES`で選ぶ。token付き・GET以外の要求は入口でNode.js版へ回すので、Rust版には当てない）。Node.js版はこれまでどおり`test-backend.yml`のE2Eで全要求を比べる。どちらも保存した`responses.json`を正とする。下の案は、Rust版が受け持つ要求が増えたときに見直す。
+
 `packages/backend-rs`ができたら、専用のworkflowを置く。同じseedを別々のDBに入れ、同じ要求の応答を、どちらも保存した応答と比べる（Node.jsとRustを直接比べるのではなく、保存した契約を正とする）。
 
 ```yaml
@@ -189,7 +191,7 @@ Node.js版は既存のE2Eと同じ（`pnpm --filter backend vitest:e2e test/e2e/
 
 ## 7. 未確定と次の作業
 
-- **responses.jsonの確認**: Node.js版のテストサーバーで記録し、比較モードで一致を確かめた。Rust版での一致は、RUST-04・RUST-06で確かめる。
+- **responses.jsonの確認**: Node.js版のテストサーバーで記録し、比較モードで一致を確かめた。Rust版では、匿名GETの2要求（`emojis/get/anonymous`・`emojis/get/unknown-param`）の一致をRUST-06で確かめた（`rust-backend.yml`の`contract`ジョブ）。
 - **照合順序**: 名前の並びはDBの照合順序で変わる（`ORDER BY category, name`）。本番のDBと、テストの`postgres:15`イメージの照合順序を確かめ、大文字・記号を含む名前の要求を足す。Rust版はSQLの`ORDER BY`に並びを任せ、アプリ側で並べ直さない前提。
 - **api.jsonの`format`**: `EmojiSimple`・`EmojiDetailed`の`aliases`の要素に`format: id`が付いているが、別名はIDではない（fixtureの`注意`はIDの形式に合わない）。SDKの型（TypeScript）には影響しないので、照合では`format`を見ない。定義を直すかは別に決める。
 - **エラーの例はcodeごとに1つ**: `INVALID_PARAM`には2つのid（`3d81ceae-…`と、GETでの変換の`0b5f1631-…`）があるが、api.jsonの`examples`には1つしか載らない。GETの変換の失敗を要求に加えると照合が失敗するので、そのときは照合の規則か`examples`の出し方を直す。

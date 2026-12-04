@@ -56,6 +56,7 @@
 | `CONTRACT_DATABASE_URL` | `sql` preparerの接続先（`postgres://...`）。seedの行を挿入し、DB検査probeを用意する。`dropSchema`/`synchronize`はしない |
 | `CONTRACT_UPDATE=1` | 比較せず応答をresponses.jsonに書き直す。CIでは使えない。記録はNode.js版で行う（responses.jsonはNode版が記録した契約） |
 | `CONTRACT_OUTPUT_DIR` | 比較結果にかかわらず実際の応答を `<name>.json` として書く（CI成果物） |
+| `CONTRACT_CASES` | カンマ区切りのcase id。あれば、それ以外の要求は送らずにskipにする。一部の要求だけを受け持つtarget（RUST-06のRust版は匿名GETだけ）に向けるときに使う。そのfixtureの名前で始まる知らないidがあれば打ち間違いとして失敗する |
 
 ## 3. 使い方
 
@@ -85,16 +86,19 @@ CONTRACT_BASE_URL=http://127.0.0.1:61812/ \
 
 Rust版が読む設定ファイルはNode版と同じ規則で決まる。`CHERRYPICK_CONFIG_YML`があればそのファイル（`.config/`からの相対パスか絶対パス）、なければ`NODE_ENV=test`のとき`.config/test.yml`、それ以外は`.config/default.yml`。`.config/`は作業ディレクトリから上へ探すので、`packages/backend-rs`で動かしてもリポジトリルートの`.config/`が使われる。選ばれたファイルがないと起動に失敗する。`CONTRACT_BASE_URL`のポートは、そのファイルの`port`に合わせる。
 
-現状のRust版は`/api/ping`・`/healthz`・404だけを返すので、確認できるのはping fixture（`test/e2e/contract-ping.ts`、15要求）。emojis fixtureをRust版に向けると要求は404になり、契約との差分として失敗する（Rust版にemojisが無い＝正しい差分）。DB・Redisはpingの要求では使わない（接続はlazyなので、無くてもサーバーは立つ）。
+現状のRust版が返すのは`/api/ping`・`/healthz`・404と、**匿名の`GET /api/emojis`**（RUST-06）。emojis fixtureのうちRust版が受け持つのは`emojis/get/anonymous`と`emojis/get/unknown-param`だけで、token付き・GET以外の要求は入口（`contrib/request-splitting/anon-gate.conf`）がNode.js版へ回す。Rust版はそれらに 501 `NOT_HANDLED_BY_RUST` を返すので、`CONTRACT_CASES`で2件に絞って当てる。
 
 ```sh
-# responses.jsonと同じ比較は emojis をRust版が実装したあとで（RUST-06）。
-# seedだけDBへ入れたい場合:
+# DBはmigration済み（または packages/backend/schema/schema.sql から作った）空のDB。
+# seedの行は固定idなので、同じDBへ2回入れると主キー重複で失敗する
 CONTRACT_BASE_URL=http://127.0.0.1:61812/ \
 CONTRACT_PREPARE=sql \
 CONTRACT_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
+CONTRACT_CASES=emojis/get/anonymous,emojis/get/unknown-param \
   pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts
 ```
+
+CI（`.github/workflows/rust-backend.yml`の`contract`ジョブ）も同じ手順で、スキーマはmigrationを流す代わりに`schema/schema.sql`を`psql`で読み込む（`schema.sql`がmigrationと一致することは`test-backend.yml`の`migration`ジョブが確かめている）。
 
 ### 3.3 preparer（準備手段の差し込み口）
 
