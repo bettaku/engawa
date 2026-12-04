@@ -25,6 +25,15 @@ CHERRYPICK_CONFIG_YML=test.yml CHERRYPICK_CONFIG_VALIDATION=error cargo run
 
 既存の `.config/default.yml`（または`test.yml`、`CHERRYPICK_CONFIG_YML`）を読む。`url`,`port`,`socket`,`db`,`redis`,`redisFor*`,`id`,`pidFile`等。
 
+### コンテナイメージ
+
+```sh
+# リポジトリのルートで実行（config.schema.json を取り込むため context はルート）
+docker build -f packages/backend-rs/Dockerfile -t engawa-backend:local .
+```
+
+実行のしかた、Node 版のイメージとの並べ方の案は [docs/rust-migration/distribution.md](../../docs/rust-migration/distribution.md)。
+
 ## 開発
 
 ```sh

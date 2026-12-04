@@ -203,6 +203,45 @@ jobs:
           arguments: --all-features
           manifest-path: ${{ env.WORKDIR }}/Cargo.toml
 
+  # c11: 配布用イメージ（packages/backend-rs/Dockerfile）がビルドでき、起動して応答することを確かめる。
+  # push はしない（公開の方針は docs/rust-migration/distribution.md §4）。
+  # DB・Redis は立てない。engawa-backend は依存が無くても起動し、/api/ping は依存を使わない（fault-injection #1・#2）。
+  image:
+    name: image (Rust backend)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Build image
+        run: docker build -f packages/backend-rs/Dockerfile -t engawa-backend:ci .
+      - name: Start container
+        run: |
+          docker run -d --name engawa-backend-ci \
+            -p 127.0.0.1:61812:61812 \
+            -v "$PWD/.github/cherrypick:/cherrypick/.config:ro" \
+            -e CHERRYPICK_CONFIG_YML=/cherrypick/.config/test.yml \
+            engawa-backend:ci
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:61812/api/ping; then
+              echo; exit 0
+            fi
+            sleep 1
+          done
+          docker logs engawa-backend-ci
+          exit 1
+      - name: Stop container (SIGTERM)
+        if: ${{ !cancelled() }}
+        run: |
+          docker stop -t 40 engawa-backend-ci
+          code=$(docker inspect -f '{{.State.ExitCode}}' engawa-backend-ci)
+          docker logs engawa-backend-ci 2>&1 | tail -20
+          echo "exit code: $code"
+          test "$code" = "0"
+
   # 必須チェックを、Rust未変更のPRでも成功で終える。
   rust-noop:
     name: rust (noop)
