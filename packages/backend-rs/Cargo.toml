@@ -33,7 +33,7 @@ tokio = { version = "1.54.1", default-features = false, features = ["macros", "r
 # HTTP（ADR-0002）。`ws`はフェーズ3まで有効にしない。`multipart`はRUST-05の範囲外。
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "json", "query", "matched-path"] }
 tower = { version = "0.5.3", default-features = false }
-tower-http = { version = "0.6.8", default-features = false, features = ["cors", "trace", "request-id", "set-header", "timeout", "catch-panic", "util"] }
+tower-http = { version = "0.6.8", default-features = false, features = ["trace", "request-id", "set-header", "timeout", "catch-panic", "util"] }
 
 # シリアライズ（ADR-0004）
 serde = { version = "1.0.229", features = ["derive"] }

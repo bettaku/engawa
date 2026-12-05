@@ -250,10 +250,6 @@ async fn anonymous_get_matches_node_contract() {
         );
         assert_eq!(b, expected["body"], "{uri}");
         for (name, value) in expected["headers"].as_object().unwrap() {
-            if name == "access-control-allow-origin" {
-                // CorsLayer は Origin 付きの要求にだけ付ける。下の試験で確かめる
-                continue;
-            }
             assert_eq!(h[name.as_str()], value.as_str().unwrap(), "{uri} {name}");
         }
     }

@@ -8,12 +8,13 @@
 //! **RUST-05の最小サーバー。** 既存のHTTP・SDK契約を壊さないように、共通処理をTowerレイヤーで作る。
 //! - `POST /api/ping` → `{"pong": <epoch ms>}`（`packages/backend/src/server/api/endpoints/ping.ts`互換）。
 //! - `GET /api/ping` → 405 + `{ error: { ... METHOD_NOT_ALLOWED } }`（pingは`allowGet`未設定。Node版と同じ）。
+//!   HEAD・TRACEは本文を読まずに本体を処理する（`fastify.all`。Fastifyはこの2つの本文を解析しない）→ 400 `INVALID_PARAM`。
 //! - `GET /api/emojis`（**認証情報のない GET だけ**。RUST-06）→ `{"emojis": [...]}` + `Cache-Control: public, max-age=3600`
 //!   （`emojis.ts` + `ApiCallService`の`cacheSec`互換）。それ以外（token付き・GET以外）は 501。入口のnginxが
 //!   Node.js版へ回す前提（`contrib/request-splitting/anon-gate.conf`）で、ここへは来ない。
 //! - `GET /healthz` → readiness。**DB `SELECT 1` + Redis `PING` + ready** → 200 / 503。`Cache-Control: no-store`（`HealthServerService`互換）。
 //! - 未知の`/api/*` → 404 `UNKNOWN_API_ENDPOINT`。`/api`以下の非2xxは`{ error: { message, code, id, kind } }`（`http-errors.ts`互換）。
-//! - CORS `origin: '*'`（`@fastify/cors`）。`/api`は`Cache-Control: private, max-age=0, must-revalidate`。
+//! - `/api`のCORSは`@fastify/cors`（`origin: '*'`、ほかは既定）と同じ応答（`api_cors`）。`/api`は`Cache-Control: private, max-age=0, must-revalidate`。
 //! - `x-request-id`でtrace IDを付け、応答に返す。**機密をログに出さない。**
 //!
 //! このサーバーは単体のRust版。混在期間は**未知のルートはNode.js版へ送る**（計画§9）。ここでは404。
@@ -24,13 +25,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Request, State};
-use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{MethodFilter, any, get, on, post};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tower_http::cors::CorsLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
 
@@ -146,17 +146,23 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/ping",
             // Node版は`fastify.all`で、GETだけを405にする（`allowGet`なし）。PUT・PATCH・DELETEも本体を処理する。
+            // HEAD・TRACEも本体まで進むが、Fastifyは本文を解析しないので引数がなくINVALID_PARAM。
+            // OPTIONSは`api_cors`が先に応答する（`@fastify/cors`のpreflightのroute）。
             post(api_ping)
                 .put(api_ping)
                 .patch(api_ping)
                 .delete(api_ping)
                 .get(api_ping_get)
+                .head(api_ping_bodyless)
+                .merge(on(MethodFilter::TRACE, api_ping_bodyless))
                 .fallback(api_method_not_allowed),
         )
         // emojisは`allowGet`+`cacheSec: 3600`。メソッドの判定はhandlerで行う（HEADもGETのrouteに入るため）。
         .route("/emojis", any(api_emojis))
         .fallback(api_unknown_endpoint)
-        .layer(axum::middleware::from_fn(api_cache_control));
+        .layer(axum::middleware::from_fn(api_cache_control))
+        // CORSはCache-Controlより外側。preflightの応答にはCache-Controlが付かない（Node版も付かない）
+        .layer(axum::middleware::from_fn(api_cors));
 
     Router::new()
         .nest("/api", api)
@@ -181,12 +187,69 @@ pub fn app(state: AppState) -> Router {
         }))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
-        .layer(CorsLayer::permissive())
         .layer(tower_http::timeout::TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             std::time::Duration::from_secs(30),
         ))
         .layer(tower_http::catch_panic::CatchPanicLayer::new())
+}
+
+/// `@fastify/cors`の既定の`methods`。
+const CORS_ALLOW_METHODS: &str = "GET,HEAD,PUT,PATCH,POST,DELETE";
+
+/// `/api`のCORS。Node版の`@fastify/cors`（`origin: '*'`、ほかは既定）と同じ応答にする（`ApiServerService`）。
+///
+/// - すべての応答に`Access-Control-Allow-Origin: *`（Originの有無によらない）。`Vary`・`Expose-Headers`は付けない。
+/// - `OPTIONS`はpreflightのrouteが先に受ける（エンドポイントへ進まない）。`Origin`と
+///   `Access-Control-Request-Method`の両方があれば204。どちらかが無ければ`strictPreflight`で400になり、
+///   `ApiServerService`の応答の形の修正で`INVALID_REQUEST`になる。
+async fn api_cors(req: Request, next: Next) -> Response {
+    let mut resp = if req.method() == Method::OPTIONS {
+        cors_preflight(req.headers())
+    } else {
+        next.run(req).await
+    };
+    resp.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    resp
+}
+
+/// `OPTIONS /api/*`の応答（`@fastify/cors`の`onRequest`のpreflight処理）。
+fn cors_preflight(headers: &HeaderMap) -> Response {
+    // 値が空のヘッダーは、Node版でも無いのと同じ（`!req.headers.origin`）
+    let present = |name: header::HeaderName| headers.get(name).is_some_and(|v| !v.is_empty());
+    if !present(header::ORIGIN) || !present(header::ACCESS_CONTROL_REQUEST_METHOD) {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            error_body(api_errors::INVALID_REQUEST),
+        );
+    }
+
+    let mut resp = StatusCode::NO_CONTENT.into_response();
+    let out = resp.headers_mut();
+    out.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static(CORS_ALLOW_METHODS),
+    );
+    // `allowedHeaders`が未設定なので、要求したヘッダーをそのまま返す（空の値も返す）。
+    // 同じヘッダーが複数あれば、Node.jsは`, `でつないだ1つの値として読む
+    let requested: Vec<&[u8]> = headers
+        .get_all(header::ACCESS_CONTROL_REQUEST_HEADERS)
+        .iter()
+        .map(HeaderValue::as_bytes)
+        .collect();
+    if !requested.is_empty()
+        && let Ok(value) = HeaderValue::from_bytes(&requested.join(&b", "[..]))
+    {
+        out.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, value);
+    }
+    out.insert(
+        header::VARY,
+        HeaderValue::from_static("Access-Control-Request-Headers"),
+    );
+    resp
 }
 
 /// `/api`の`Cache-Control`。`/api`以下だけに付ける。
@@ -378,6 +441,12 @@ fn invalid_param(param: &str, reason: &str) -> Response {
     resp.headers_mut()
         .insert(header::WWW_AUTHENTICATE, header_value);
     resp
+}
+
+/// `HEAD`・`TRACE /api/ping`。Fastifyはこの2つのメソッドの本文を解析しない（Content-Typeも見ない）ので、
+/// 引数が無く`#/type must be object`。HEADの応答の本文はhyperが送らない。
+async fn api_ping_bodyless() -> Response {
+    invalid_param("#/type", "must be object")
 }
 
 /// `GET /api/ping` → 405。

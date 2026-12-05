@@ -343,6 +343,175 @@ async fn post_ping_ld_json_is_415_because_parser_is_ap_scope_only() {
     assert_eq!(v["error"]["code"], "UNSUPPORTED_MEDIA_TYPE");
 }
 
+// ---- HEAD・TRACE・OPTIONS（c25。Node版で記録した ping/head・ping/trace・ping/options/* と同じ） ----
+
+#[tokio::test]
+async fn head_and_trace_ping_are_400_invalid_param_without_reading_body() {
+    // Node版は`fastify.all`でHEAD・TRACEも本体まで進む。Fastifyはこの2つの本文を解析しないので、
+    // JSONの本文があっても引数が無く`#/type must be object`。
+    for (method, body, ct) in [
+        ("HEAD", Body::empty(), None),
+        ("TRACE", Body::empty(), None),
+        ("TRACE", Body::from("{}"), Some("application/json")),
+        ("TRACE", Body::from("<a/>"), Some("application/xml")),
+    ] {
+        let app = build_app(true).await;
+        let resp = app
+            .oneshot(req(method, "/api/ping", body, ct))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{method} {ct:?}");
+        assert_eq!(
+            resp.headers()[header::WWW_AUTHENTICATE],
+            "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\""
+        );
+        assert_eq!(resp.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+        assert_eq!(
+            resp.headers()[header::CACHE_CONTROL],
+            "private, max-age=0, must-revalidate"
+        );
+        let text = body_string(resp).await;
+        if method == "HEAD" {
+            // HEADの応答には本文を付けない（axumが落とす。Node版の記録も本文なし）
+            assert_eq!(text, "");
+            continue;
+        }
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["error"]["code"], "INVALID_PARAM", "{method} {ct:?}");
+    }
+}
+
+fn options(headers: &[(&str, &str)], uri: &str) -> Request<Body> {
+    let mut b = Request::builder().method("OPTIONS").uri(uri);
+    for (k, v) in headers {
+        b = b.header(*k, *v);
+    }
+    b.body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn cors_preflight_is_204_like_fastify_cors() {
+    let app = build_app(true).await;
+    let resp = app
+        .oneshot(options(
+            &[
+                ("origin", "https://contract.example"),
+                ("access-control-request-method", "POST"),
+                (
+                    "access-control-request-headers",
+                    "content-type,authorization",
+                ),
+            ],
+            "/api/ping",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    let h = resp.headers();
+    assert_eq!(h[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+    assert_eq!(
+        h[header::ACCESS_CONTROL_ALLOW_METHODS],
+        "GET,HEAD,PUT,PATCH,POST,DELETE"
+    );
+    assert_eq!(
+        h[header::ACCESS_CONTROL_ALLOW_HEADERS],
+        "content-type,authorization"
+    );
+    assert_eq!(h[header::VARY], "Access-Control-Request-Headers");
+    // preflightはエンドポイントへ進まないので、/api の Cache-Control も付かない（Node版と同じ）
+    assert!(h.get(header::CACHE_CONTROL).is_none());
+    assert!(h.get(header::ACCESS_CONTROL_EXPOSE_HEADERS).is_none());
+    assert!(h.get(header::ACCESS_CONTROL_MAX_AGE).is_none());
+    assert_eq!(body_string(resp).await, "");
+}
+
+#[tokio::test]
+async fn cors_preflight_without_request_headers_omits_allow_headers() {
+    // 未知のエンドポイントでも、OPTIONSはpreflightのrouteが受ける（Node版の`OPTIONS *`）
+    for uri in ["/api/ping", "/api/this-does-not-exist"] {
+        let app = build_app(true).await;
+        let resp = app
+            .oneshot(options(
+                &[
+                    ("origin", "https://contract.example"),
+                    ("access-control-request-method", "POST"),
+                ],
+                uri,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NO_CONTENT, "{uri}");
+        assert!(
+            resp.headers()
+                .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+                .is_none()
+        );
+        assert_eq!(
+            resp.headers()[header::VARY],
+            "Access-Control-Request-Headers"
+        );
+    }
+}
+
+#[tokio::test]
+async fn options_without_preflight_headers_is_400_invalid_request() {
+    // `@fastify/cors`の`strictPreflight`（既定）。Origin・Access-Control-Request-Methodのどちらかが
+    // 無い（値が空も含む）と400になり、ApiServerServiceが INVALID_REQUEST の形に直す
+    for headers in [
+        &[][..],
+        &[("origin", "https://contract.example")][..],
+        &[("access-control-request-method", "POST")][..],
+        &[("origin", ""), ("access-control-request-method", "POST")][..],
+    ] {
+        let app = build_app(true).await;
+        let resp = app.oneshot(options(headers, "/api/ping")).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{headers:?}");
+        assert_eq!(resp.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+        assert!(resp.headers().get(header::CACHE_CONTROL).is_none());
+        let v: serde_json::Value = serde_json::from_str(&body_string(resp).await).unwrap();
+        assert_eq!(v["error"]["code"], "INVALID_REQUEST", "{headers:?}");
+        assert_eq!(v["error"]["id"], "e14897ec-106a-4c0e-a57b-d5fdc893ee6e");
+    }
+}
+
+#[tokio::test]
+async fn request_with_origin_gets_only_allow_origin() {
+    // `origin: '*'`では Vary: Origin も Expose-Headers も付けない
+    let app = build_app(true).await;
+    let mut r = req(
+        "POST",
+        "/api/ping",
+        Body::from("{}"),
+        Some("application/json"),
+    );
+    r.headers_mut()
+        .insert(header::ORIGIN, "https://contract.example".parse().unwrap());
+    let resp = app.oneshot(r).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+    assert!(resp.headers().get(header::VARY).is_none());
+    assert!(
+        resp.headers()
+            .get(header::ACCESS_CONTROL_EXPOSE_HEADERS)
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn healthz_has_no_cors_headers() {
+    // Node版の`@fastify/cors`は ApiServerService（/api）のscopeだけに登録されている
+    let app = build_app(false).await;
+    let mut r = req("GET", "/healthz", Body::empty(), None);
+    r.headers_mut()
+        .insert(header::ORIGIN, "https://contract.example".parse().unwrap());
+    let resp = app.oneshot(r).await.unwrap();
+    assert!(
+        resp.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
+}
+
 // ---- unknown api ----
 
 #[tokio::test]
