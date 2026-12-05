@@ -114,7 +114,7 @@ CONTRACT_UPDATE=1 pnpm --filter backend vitest:e2e test/e2e/contract-emojis.ts
 E2Eの起動とfixtureの投入を分ける。案は次のとおり。
 
 - `CONTRACT_BASE_URL`を指定したら、テストサーバーを起動せず、そのURLへ要求を送る。
-- seed.jsonの投入とtokenの用意を、DBへの直接の書き込みにする（ユーザー・token・凍結もSQLで作る）。今はsignupと管理APIで作っているため、Rust版だけでは準備できない。
+- seed.jsonの投入とtokenの用意を、DBへの直接の書き込みにする（ユーザー・token・凍結もSQLで作る）。c24で実装した（`CONTRACT_PREPARE=sql`、node targetは`CONTRACT_USERS=sql`。[e2e-adapter.md](../e2e-adapter.md) §3.4）。
 - 比較・照合（[contract.ts](../../../packages/backend/test/misc/contract.ts)）はすでに実装に依存しない。
 
 ### 段階3: Node.jsとRustの両方で比較（RUST-06）

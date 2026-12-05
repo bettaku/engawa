@@ -7,14 +7,16 @@
 // サーバーは自分で起動する（このadapterは起動しない）。準備（seed・token）は
 // CONTRACT_PREPAREで差し替える:
 //   none（既定）  何もしない。tokenを使う要求はskipになる
-//   sql           CONTRACT_DATABASE_URLのDBにseedの行を入れ、DB検査probeを用意する
+//   sql           CONTRACT_DATABASE_URLのDBにseed・ユーザー・tokenの行を入れ、DB検査probeを用意する
 //   api           対象サーバー自身のAPIでユーザーとtokenを作る（先頭のsignupがrootになるので新しいDBが前提）
 //   <path>.mjs    任意の準備モジュール。export async function prepare(req) を実装する
-// カンマ区切りで順に適用する（例: CONTRACT_PREPARE=sql,api）
+// カンマ区切りで順に適用する（例: CONTRACT_PREPARE=sql,api）。先のpreparerが用意したtokenは後には頼まない
 
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { contractTokenLastUsedAtProbe, insertContractSeed, insertContractUsers } from './contract-sql.js';
+import type { ContractSqlExec } from './contract-sql.js';
 import type { ContractPrepareRequest, ContractProbes, ContractTarget } from './contract-target.js';
 import type { ContractTokens } from './contract.js';
 
@@ -42,7 +44,9 @@ export function externalContractTarget(baseUrl: string): ContractTarget {
 
 			try {
 				for (const preparer of await resolvePreparers()) {
-					const result = await preparer({ ...req, baseUrl: url });
+					// 先のpreparerが用意したtokenは、後のpreparerに頼まない（sql,apiでユーザーを二重に作らない）
+					const remaining = req.tokens.filter(t => tokens[t] == null);
+					const result = await preparer({ ...req, tokens: remaining, baseUrl: url });
 					if (result == null) continue;
 					Object.assign(tokens, result.tokens);
 					Object.assign(probes, result.probes);
@@ -83,28 +87,27 @@ async function resolvePreparers(): Promise<ContractPreparer[]> {
 	return preparers;
 }
 
-/** CONTRACT_DATABASE_URLのDBにseedの行を入れ、DBレベルの検査probeを用意する */
+/**
+ * CONTRACT_DATABASE_URLのDBに、seedの行と、要求で使うユーザー・tokenの行を入れる。
+ * DBレベルの検査probeも用意する
+ */
 function sqlPreparer(): ContractPreparer {
 	// TypeORMのentities（src/postgres.ts）を読み込むとconfig.jsが必要になるので、
-	// pgドライバで直接SQLを投げる。スキーマの作成・削除は絶対にしない
-	// （マイグレーションで作った既存スキーマに行を挿すだけ）。
-	// ユーザー・tokenのSQL投入は未対応。api preparerかmodule preparerを使う
-	return async ({ seed }) => {
+	// pgドライバで直接SQLを投げる（contract-sql.ts）。スキーマの作成・削除は絶対にしない
+	// （マイグレーションで作った既存スキーマに行を挿すだけ）
+	return async ({ seed, tokens: needed }) => {
 		const url = process.env.CONTRACT_DATABASE_URL;
 		if (url == null) throw new Error('CONTRACT_PREPARE=sql requires CONTRACT_DATABASE_URL (postgres://...)');
 
 		const { Client } = await import('pg');
 		const db = new Client({ connectionString: url });
 		await db.connect();
+		const exec: ContractSqlExec = async (text, params) => (await db.query(text, params)).rows;
 
+		let tokens: Partial<ContractTokens>;
 		try {
-			// seed.json のキーはそのままDBの列名（引用付きのcamelCase）
-			for (const row of seed?.emojis ?? []) {
-				const keys = Object.keys(row);
-				const columns = keys.map(k => `"${k}"`).join(', ');
-				const params = keys.map((_, i) => `$${i + 1}`).join(', ');
-				await db.query(`INSERT INTO "emoji" (${columns}) VALUES (${params})`, keys.map(k => row[k]));
-			}
+			await insertContractSeed(exec, seed);
+			tokens = await insertContractUsers(exec, needed);
 		} catch (e) {
 			// 失敗すると close() を返せないので、接続はここで閉じる
 			await db.end();
@@ -112,18 +115,8 @@ function sqlPreparer(): ContractPreparer {
 		}
 
 		return {
-			probes: {
-				tokenLastUsedAt: {
-					reset: async token => {
-						await db.query('UPDATE "access_token" SET "lastUsedAt" = NULL WHERE "token" = $1', [token]);
-					},
-					read: async token => {
-						const res = await db.query('SELECT "lastUsedAt" FROM "access_token" WHERE "token" = $1', [token]);
-						if (res.rows.length === 0) throw new Error(`no access_token row for token ${token}`);
-						return res.rows[0].lastUsedAt as Date | null;
-					},
-				},
-			},
+			tokens,
+			probes: { tokenLastUsedAt: contractTokenLastUsedAtProbe(exec) },
 			close: async () => {
 				await db.end();
 			},

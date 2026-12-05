@@ -17,7 +17,7 @@
 | スキーマ作成・DBリセット | `test/vitest.setup.ts` の `initTestDb(false)`（`dropSchema` + `synchronize`） | TypeORM | node targetの前提（vitestのsetupFiles）。外部実行では動かさない |
 | 環境制御（runtime.testの切替） | `sendEnvResetRequest` / `setRuntimeTestOption` → `POST :port+1000/runtime(-reset)`（`test-server/entry.ts`） | Node.js固有 | 契約試験では使っていない。外部実行口では未対応（§6） |
 | fixture（emoji行）の投入 | `db.getRepository(MiEmoji).insert(seed.emojis)`（`initTestDb(true)` で借りた接続） | TypeORM（DBレベル） | `ContractPrepareRequest.seed` → adapterが解釈。`sql` preparerは`CONTRACT_DATABASE_URL`へ同じ行を入れる |
-| ユーザー・tokenの用意 | `signup`（`POST /api/signup`）×3、`admin/suspend-user`、`miauth/gen-token` | APIレベル（エンドポイントがあれば実装非依存。Rust版にはまだない） | `needed`として要求 → node adapterは従来どおり、`api` preparerは対象サーバーのAPI、`module` preparerは任意処理 |
+| ユーザー・tokenの用意 | `signup`（`POST /api/signup`）×3、`admin/suspend-user`、`miauth/gen-token` | APIレベル（エンドポイントがあれば実装非依存。Rust版にはまだない） | `needed`として要求 → node adapterは`CONTRACT_USERS`（既定`api`＝従来どおり、`sql`＝行を直接入れる）、`sql` preparerは行を直接入れる（c24）、`api` preparerは対象サーバーのAPI、`module` preparerは任意処理 |
 | `access_token.lastUsedAt` の検査 | `db.getRepository(MiAccessToken)` | TypeORM（DBレベル） | `ContractProbes.tokenLastUsedAt`（reset/read）。targetが提供しなければテストをskip |
 | 要求の送信・記録の形 | `performContractCase`（`fetch`、fetchで送れない要求は`node:http`。+ `RECORDED_HEADERS`） | なし（公開HTTPのみ） | 変更なし（`test/misc/contract.ts`） |
 | api.jsonとの照合 | `checkAgainstApiJson` / `checkSchema` | なし | 変更なし |
@@ -32,7 +32,8 @@
 | `test/misc/contract.ts` | 要求の送り方（`performContractCase`）、記録ヘッダー、`checkAgainstApiJson`、`checkExpect`。実装に依存しない |
 | `test/misc/contract-suite.ts` | `contractSuite()`。fixtureの読み込み結果（`cases`・`expected`・`seed`）を受け、prepare → 全caseを実行 → 比較・出力を行うdescribe。実装に依存しない |
 | `test/misc/contract-target.ts` | `ContractTarget` / `ContractPrepared` / `ContractProbes` の型と、`resolveContractTarget()`（`CONTRACT_BASE_URL`でnode/externalを選択） |
-| `test/misc/contract-node.ts` | node adapter。既存の準備処理（`initTestDb`で借りた接続へのseed、API経由のユーザー作成、`MiAccessToken` probe）を包む |
+| `test/misc/contract-node.ts` | node adapter。既存の準備処理（`initTestDb`で借りた接続へのseed、API経由のユーザー作成、`MiAccessToken` probe）を包む。`CONTRACT_USERS=sql`ならユーザー・tokenは`contract-sql.ts`で入れる |
+| `test/misc/contract-sql.ts` | SQLだけで行う準備（c24）。seedの行、ユーザー・token・凍結の行、`tokenLastUsedAt` probe。node adapterと`sql` preparerが共有する。`src/`は読まない |
 | `test/misc/contract-external.ts` | external adapter。起動済みサーバーへ向ける。準備は `CONTRACT_PREPARE` の preparer に委譲 |
 | `test/e2e/contract-emojis.ts` | emojis fixtureの定義 + fixture固有の追加テスト（`lastUsedAt`） |
 | `test/e2e/contract-ping.ts` | ping fixture（Rust版への実行口の確認用） |
@@ -54,11 +55,12 @@
 | 変数 | 意味 |
 | --- | --- |
 | `CONTRACT_BASE_URL` | あればexternal target。起動済みサーバーのURL（例: `http://127.0.0.1:61812/`）。このときvitestのglobalSetup・setupFilesは動かない（Node.js版テストサーバーもDBリセットもしない） |
-| `CONTRACT_PREPARE` | 準備手段。カンマ区切りで順に適用。`none`（既定）・`sql`・`api`・`<path>.mjs`（module preparer） |
-| `CONTRACT_DATABASE_URL` | `sql` preparerの接続先（`postgres://...`）。seedの行を挿入し、DB検査probeを用意する。`dropSchema`/`synchronize`はしない |
+| `CONTRACT_PREPARE` | 準備手段。カンマ区切りで順に適用。`none`（既定）・`sql`・`api`・`<path>.mjs`（module preparer）。先のpreparerが用意したtokenは、後のpreparerには頼まない |
+| `CONTRACT_USERS` | node targetだけ。ユーザー・tokenの作り方。`api`（既定、signup・管理API）か`sql`（`contract-sql.ts`で行を直接入れる。external targetの`sql` preparerと同じ処理）（c24） |
+| `CONTRACT_DATABASE_URL` | `sql` preparerの接続先（`postgres://...`）。seed・ユーザー・tokenの行を挿入し、DB検査probeを用意する。`dropSchema`/`synchronize`はしない |
 | `CONTRACT_UPDATE=1` | 比較せず応答をresponses.jsonに書き直す。CIでは使えない。記録はNode.js版で行う（responses.jsonはNode版が記録した契約） |
 | `CONTRACT_OUTPUT_DIR` | 比較結果にかかわらず実際の応答を `<name>.json` として書く（CI成果物） |
-| `CONTRACT_CASES` | カンマ区切りのcase id。あれば、それ以外の要求は送らずにskipにする。一部の要求だけを受け持つtarget（RUST-06のRust版は匿名GETだけ）に向けるときに使う。そのfixtureの名前で始まる知らないidがあれば打ち間違いとして失敗する |
+| `CONTRACT_CASES` | カンマ区切りのcase id。あれば、それ以外の要求は送らずにskipにし、準備で頼むtokenも送る要求が使う分だけにする。一部の要求だけを受け持つtarget（RUST-06のRust版は匿名GETだけ）に向けるときに使う。そのfixtureの名前で始まる知らないidがあれば打ち間違いとして失敗する |
 
 ## 3. 使い方
 
@@ -107,8 +109,8 @@ CI（`.github/workflows/rust-backend.yml`の`contract`ジョブ）も同じ手�
 `CONTRACT_PREPARE`はカンマ区切りで順に適用する。
 
 - `none`（既定）: 何もしない。`tokens`は空なので、tokenを使う要求は`skip`になる（理由を表示）
-- `sql`: `CONTRACT_DATABASE_URL`のDBに`seed.emojis`を挿入し、`tokenLastUsedAt` probeを用意する。`pg`ドライバで直接SQLを投げる（seed.jsonのキーはDBの列名そのまま）。スキーマ作成・削除はしない（マイグレーション済みDBを借りる）。**ユーザー・tokenのSQL投入は未対応**
-- `api`: 対象サーバー自身の`signup`・`admin/suspend-user`・`miauth/gen-token`でtokenを作る。先頭のsignupが`meta.rootUserId`になるため新しいDBが前提。Rust版にこれらのAPIが来ればそのまま使える
+- `sql`: `CONTRACT_DATABASE_URL`のDBに`seed.emojis`と、要求で使うユーザー・tokenの行を挿入し、`tokenLastUsedAt` probeを用意する。`pg`ドライバで直接SQLを投げる（seed.jsonのキーはDBの列名そのまま）。スキーマ作成・削除はしない（マイグレーション済みDBを借りる）。ユーザー・tokenの行の形は§3.4
+- `api`: 対象サーバー自身の`signup`・`admin/suspend-user`・`miauth/gen-token`でtokenを作る。`sql,api`のように後に置くと、`sql`が用意しなかったtokenだけを作る。先頭のsignupが`meta.rootUserId`になるため新しいDBが前提。Rust版にこれらのAPIが来ればそのまま使える
 - `<path>.mjs`: 任意モジュール。`export async function prepare(req)` を実装する。`req`は `{ name, baseUrl, seed, tokens }`、戻り値は `{ tokens?, probes?, close? } | undefined`。解決は実行時のカレントディレクトリ基準（`pnpm --filter backend`なら`packages/backend`）
 
 ```js
@@ -118,6 +120,32 @@ export async function prepare({ baseUrl, seed, tokens }) {
 	return { tokens: { native: '...' } };
 }
 ```
+
+### 3.4 ユーザー・tokenのSQL投入（c24）
+
+signupや管理APIに頼らず、認証付きの要求を準備する。Rust版だけの環境（APIがまだない）でも、`CONTRACT_PREPARE=sql`でtoken付きの要求を当てられる。行の形は`src/core/SignupService.ts`と`src/server/api/endpoints/miauth/gen-token.ts`が入れるものに合わせた。
+
+| token | 入れる行 |
+| --- | --- |
+| `native` | `user`（`token`は16字、`host`はNULL）・`user_keypair`（RSA 2048）・`user_profile`（`autoAcceptFollowed=true`、パスワードなし）・`used_username` |
+| `app` | `native`と同じユーザーに`access_token`（`token`と`hash`に同じ32字、`session`はUUID、`permission`は空、`appId`なし、`lastUsedAt`は発行時刻） |
+| `suspended` | 別のユーザーを`isSuspended=true`で入れる |
+
+API経由との違い:
+
+- `meta.rootUserId`は設定しない（凍結に管理者が要らないため）。`meta`には触らない
+- ユーザー名に乱数の接尾辞を付けるので、同じDBに何度入れても衝突しない（seedの絵文字は固定idなので、こちらは2回目に失敗する）
+- IDはaidx（`.github/cherrypick/test.yml`の`id: aidx`）の形で作る。他の方式の設定に向けると、IDから読む作成日時が正しくならない
+- 文ごとに送るので、途中で失敗すると一部の行が残る（テスト用DBが前提）
+- チャートの更新・システムWebhookなど、signupの付随処理は起きない
+
+確かめたこと（2026-12-05、macOS・Node v26.12.1、`packages/backend/test/compose.yml`のDB/Redis）: emojis fixtureの29件が、node targetの`CONTRACT_USERS=api`・`CONTRACT_USERS=sql`、外部target（別に起動したNode.js版）の`CONTRACT_PREPARE=sql`・`sql,api`のどれでも通った。`sql,api`ではユーザーが2人しか増えず、`api`が二重に作っていないことを確かめた。`CONTRACT_CASES`で匿名の2件に絞るとユーザーは作られない。Rust版にtoken付きの要求を当てる確認は、Rust版がまだ受け持たないので未実行。
+
+認証付きの契約fixture（フェーズ3）を足すときの手順:
+
+1. `cases.json`に`auth`（`native`・`native-param`・`native-lowercase`・`app`・`suspended`）付きの要求を足す
+2. Node.js版で記録する（`CONTRACT_UPDATE=1`。`CONTRACT_USERS=sql`でも`api`でも、応答にユーザーやtokenが出ない限り記録は同じになる）
+3. Rust版へは`CONTRACT_PREPARE=sql`と`CONTRACT_DATABASE_URL`で当てる。ユーザーのIDやユーザー名が応答に出る要求は、乱数が入るので比べられない。そうした要求を足すときは、固定のIDを`seed.json`に持たせる仕組みを先に足す
 
 ## 4. 検証側に残ったNode.js固有のもの
 
@@ -135,7 +163,7 @@ external targetでも、vitest自体と`test/misc/`は`packages/backend`のリ�
 ## 6. 未対応
 
 - **TOTP再利用・レート制限・private IP遮断の互換性**（移行計画§8.2）: 範囲外。このadapterでは検証しない
-- **ユーザー・tokenのSQL投入**: `sql` preparerは行データ（`seed.emojis`）のみ。ユーザー・凍結・access_tokenの行をSQLで作るのは別作業（`api`か`module` preparerを使う）
+- **ユーザー・tokenのSQL投入**: c24で対応した（§3.4）。応答にユーザーのIDや名前が出る要求のための、固定IDのユーザーはまだない
 - **環境制御の実行口**: `setRuntimeTestOption`/`sendEnvResetRequest`（`:port+1000/runtime`）はNode.js版テストサーバー固有。Rust版に相当する制御口はない
 - **WebSocket・`/streaming`の契約**: この分離の対象にしていない。external targetから`/streaming`へ繋ぐ経路は今後の作業
 - **外部実行の`CONTRACT_UPDATE`**: responses.jsonはNode.js版が記録した契約なので、外部targetで更新する用途はない（できなくはないが、契約の正を書き換えるので注意）
