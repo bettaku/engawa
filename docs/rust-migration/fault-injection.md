@@ -121,6 +121,8 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 | クラスタ | primaryはSIGTERMでworker再spawnを止めるだけ。workerは各々がshutdown hooks→warning→exit | シングルプロセス（`CP_DISABLE_CLUSTERING`no-op） |
 | 停止中の`/api/ping`相当 | pingはDB/Redisに触れないので応答する（要実測） | 200を確認（自動テスト） |
 
+SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に Node版で実測した（[request-splitting.md](request-splitting.md) §5「Node版の停止・再起動を伴うときの注意」）。表のとおり readiness を先に落とす順序はなく、drain の期限もなかった。
+
 **差分として残るもの**（このカードの範囲外）: Node版の`/healthz`に依存ごとのタイムアウトがない点、Node版のdrainに期限がない点、Node版の`pidFile`が消えない点。Rust版の仕様を「正」とするか、Node版へ逆輸入するかは別途判断（§6-2）。
 
 ## 6. フェーズ1の進む条件に対する評価
