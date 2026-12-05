@@ -161,13 +161,14 @@ jobs:
 
 ### 6.1 fixture
 
-[ping/cases.json](../../../packages/backend/test/fixtures/contract/ping/cases.json)（15件）と[ping/responses.json](../../../packages/backend/test/fixtures/contract/ping/responses.json)（応答が固定される11要求の記録）。
+[ping/cases.json](../../../packages/backend/test/fixtures/contract/ping/cases.json)（24件）と[ping/responses.json](../../../packages/backend/test/fixtures/contract/ping/responses.json)（応答が固定される19要求の記録）。HEAD・OPTIONS・TRACE・Content-Typeなしの本文の9件はc25（2026-12-05）で足した。
 
 | 分類 | 要求 |
 | --- | --- |
 | 正常 | POST（`{}`、任意の引数）。`recorded: false`で`pong`の時刻は比較から除く（移行計画§8.2。一律に正規化はしない） |
-| メソッド | `fastify.all`によりPUT/PATCH/DELETEも200、GETは405 |
-| 異常 | 本文なし（400 `INVALID_PARAM`）、壊れたJSON（400 `INVALID_REQUEST`）、`text/plain`・`multipart/form-data`（400 `INVALID_PARAM`）、未対応のContent-Type（`application/xml`・`application/x-www-form-urlencoded`・`application/ld+json`、415 `UNSUPPORTED_MEDIA_TYPE`）、ないエンドポイント（404） |
+| メソッド | `fastify.all`によりPUT/PATCH/DELETEも200、GETは405。HEAD・TRACEも本体まで進むが、Fastifyはこの2つの本文を解析しないので400 `INVALID_PARAM`（TRACEにJSONの本文があっても同じ。HEADの応答は本文なし） |
+| CORS | `@fastify/cors`（`origin: '*'`）。preflight（`Origin`と`Access-Control-Request-Method`のあるOPTIONS）は204で、`Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE`、要求した`Access-Control-Request-Headers`をそのまま返す`Access-Control-Allow-Headers`、`Vary: Access-Control-Request-Headers`。どちらかが無いOPTIONSは400 `INVALID_REQUEST`。OPTIONSの応答には`Cache-Control`が付かない。`Origin`のある通常の要求に付くのは`Access-Control-Allow-Origin: *`だけ |
+| 異常 | 本文なし（400 `INVALID_PARAM`）、本文があるのにContent-Typeなし（415）、壊れたJSON（400 `INVALID_REQUEST`）、`text/plain`・`multipart/form-data`（400 `INVALID_PARAM`）、未対応のContent-Type（`application/xml`・`application/x-www-form-urlencoded`・`application/ld+json`、415 `UNSUPPORTED_MEDIA_TYPE`）、ないエンドポイント（404） |
 
 - **pongの要求は`recorded: false`**。`pong`の値（ミリ秒時刻）が実行ごとに変わるので記録しない。代わりに`expect`で`{ status: 200 }`と`expect.headers`（c14で追加。`content-type`・`cache-control`・`access-control-allow-origin`を固定する）を検査する。
 - **エラーの応答はresponses.jsonに記録**してある。HTTPのエラーは`WWW-Authenticate`（`error="invalid_request"`）など、保存した応答のヘッダーもそのまま比較される。
@@ -186,8 +187,9 @@ Node.js版は既存のE2Eと同じ（`pnpm --filter backend vitest:e2e test/e2e/
 ### 6.3 未確定と残っている差分
 
 - **responses.jsonの確認**: Node.js版のテストサーバーで`CONTRACT_UPDATE=1`により記録し、比較モードで一致を確かめた（値はエラー経路のコードとemojisの記録から先に起こしたものと同じだった）。同じfixtureでRust版（`engawa-backend`）も16件すべて通る。
-- **`HEAD`・`OPTIONS`・`TRACE`・Content-Typeなしの本文**: cases.jsonの`request.method`のunionにHEAD・OPTIONS・TRACEが無く、fetchは文字列本文に`text/plain;charset=UTF-8`を自動付与するのでContent-Typeなしの本文も送れない。CORSのpreflight（`OPTIONS`）も同じ理由。pingはDB・tokenを使わないので認証の要求は対象外。なおNode版は`fastify.all`でOPTIONS・TRACE・HEADも処理するので、fixtureの外で残る差分はある（Rust版は405）。
-- **Content-Typeなしの本文（手で送った場合）**: Nodeはcatch-allパーサーが無いので415。Rust版も同じにした（fixtureでは送れないので、`ping_contract.rs`の`post_ping_body_without_content_type_is_415`で固定）。
+- **`HEAD`・`OPTIONS`・`TRACE`・Content-Typeなしの本文（c25で解消）**: 以前はfetchで送れず（TRACEは送れない、文字列の本文には`text/plain;charset=UTF-8`が自動で付く、CORSの`Origin`・`Access-Control-Request-*`はブラウザでは禁止ヘッダー）fixtureで表せなかった。harnessに生のHTTP（`node:http`）で送る経路を足した（[contract.ts](../../../packages/backend/test/misc/contract.ts)の`needsRawHttp`・`sendRaw`）。`request.headers`があるか、TRACEか、`rawBody`に`contentType`が無い要求だけをこの経路で送り、ほかはこれまでどおりfetchで送る（既存の記録は変わらない）。記録するヘッダーに`access-control-allow-methods`・`access-control-allow-headers`・`access-control-expose-headers`・`access-control-max-age`・`vary`を足した（既存の要求の記録は増えなかった）。
+- **Rust版の差分は直した（c25）**: Rust版は`CorsLayer::permissive()`で、preflightに200と`*`を返し、`Origin`のある要求に`Access-Control-Expose-Headers: *`を付け、HEAD・TRACE・preflightでないOPTIONSを405にしていた。nginxの`/api/ping`経路は全メソッドをRust版へ送るので、入口から見える差分だった。`/api`だけに掛かる`api_cors`（`@fastify/cors`の既定と同じ判定）に置き換え、pingにHEAD・TRACEのroute（本文を読まずに`INVALID_PARAM`）を足した。`/healthz`にはCORSのヘッダーが付かなくなった（Node版も`/api`のscopeだけ）。同じfixtureでRust版も25件すべて通る（`tests/ping_contract.rs`にも同じ判定を固定）。
+- **Content-Typeなしの本文**: Nodeはcatch-allパーサーが無いので415。Rust版も同じ（`ping/post/no-content-type`と`ping_contract.rs`の`post_ping_body_without_content_type_is_415`）。
 
 ## 7. 未確定と次の作業
 
@@ -195,5 +197,5 @@ Node.js版は既存のE2Eと同じ（`pnpm --filter backend vitest:e2e test/e2e/
 - **照合順序**: 名前の並びはDBの照合順序で変わる（`ORDER BY category, name`）。本番のDBと、テストの`postgres:15`イメージの照合順序を確かめ、大文字・記号を含む名前の要求を足す。Rust版はSQLの`ORDER BY`に並びを任せ、アプリ側で並べ直さない前提。
 - **api.jsonの`format`**: `EmojiSimple`・`EmojiDetailed`の`aliases`の要素に`format: id`が付いているが、別名はIDではない（fixtureの`注意`はIDの形式に合わない）。SDKの型（TypeScript）には影響しないので、照合では`format`を見ない。定義を直すかは別に決める。
 - **エラーの例はcodeごとに1つ**: `INVALID_PARAM`には2つのid（`3d81ceae-…`と、GETでの変換の`0b5f1631-…`）があるが、api.jsonの`examples`には1つしか載らない。GETの変換の失敗を要求に加えると照合が失敗するので、そのときは照合の規則か`examples`の出し方を直す。
-- **まだ含めていないもの**: OAuthのアプリのtoken（`hash`を小文字で引く経路）、flash token、レート制限（`emojis`には制限がない）、413、CORSのpreflight（`OPTIONS`）、`HEAD`、IP履歴の書き込み（`enableIpLogging`）、multipart。
+- **まだ含めていないもの**: OAuthのアプリのtoken（`hash`を小文字で引く経路）、flash token、レート制限（`emojis`には制限がない）、413、emojisのCORSのpreflight（`OPTIONS`）・`HEAD`（pingではc25で足した）、IP履歴の書き込み（`enableIpLogging`）、multipart。
 - **段階2〜4**: §5の案のとおり、RUST-04・RUST-06で実装する。

@@ -19,7 +19,7 @@
 | fixture（emoji行）の投入 | `db.getRepository(MiEmoji).insert(seed.emojis)`（`initTestDb(true)` で借りた接続） | TypeORM（DBレベル） | `ContractPrepareRequest.seed` → adapterが解釈。`sql` preparerは`CONTRACT_DATABASE_URL`へ同じ行を入れる |
 | ユーザー・tokenの用意 | `signup`（`POST /api/signup`）×3、`admin/suspend-user`、`miauth/gen-token` | APIレベル（エンドポイントがあれば実装非依存。Rust版にはまだない） | `needed`として要求 → node adapterは従来どおり、`api` preparerは対象サーバーのAPI、`module` preparerは任意処理 |
 | `access_token.lastUsedAt` の検査 | `db.getRepository(MiAccessToken)` | TypeORM（DBレベル） | `ContractProbes.tokenLastUsedAt`（reset/read）。targetが提供しなければテストをskip |
-| 要求の送信・記録の形 | `performContractCase`（`fetch` + `RECORDED_HEADERS`） | なし（公開HTTPのみ） | 変更なし（`test/misc/contract.ts`） |
+| 要求の送信・記録の形 | `performContractCase`（`fetch`、fetchで送れない要求は`node:http`。+ `RECORDED_HEADERS`） | なし（公開HTTPのみ） | 変更なし（`test/misc/contract.ts`） |
 | api.jsonとの照合 | `checkAgainstApiJson` / `checkSchema` | なし | 変更なし |
 | 比較対象の応答 | `test/fixtures/contract/<name>/responses.json` | なし（Node.js版で記録した契約が正） | 変更なし |
 
@@ -42,7 +42,9 @@
 
 ### 2.1 cases.jsonの項目（RUST-04での追加分）
 
-- `request.method`: `GET`/`POST`/`PUT`/`PATCH`/`DELETE`（Node版は`fastify.all`で複数メソッドを処理するため拡張）
+- `request.method`: `GET`/`POST`/`PUT`/`PATCH`/`DELETE`（Node版は`fastify.all`で複数メソッドを処理するため拡張）。c25で`HEAD`/`OPTIONS`/`TRACE`を追加
+- `request.headers`（c25で追加）: 追加の要求ヘッダー（CORSの`Origin`・`Access-Control-Request-*`など）。指定した要求は生のHTTPで送る
+- `request.rawBody`で`contentType`が無いとき（c25で変更）: Content-Typeを付けずに本文を送る（生のHTTP）。以前はfetchが`text/plain`を付けていた（そう書いた要求は無かった）
 - `recorded: false`: responses.jsonへの記録・比較をしない。応答が実行ごとに変わる要求（`/api/ping`の`pong`など）に使う。`apiJson`と`expect`の検査は行う
 - `expect: { status?, code? }`: 記録した応答がなくても行える最小限の検査。新しいtargetを試す段階（記録をまだ取っていない）や`recorded: false`の要求に使う。`code`は`error.code`を比較する。配列にするとどれか1つに合えばよい（実装間で応答が違う要求を1つのfixtureで試すとき用）
 - `expect.headers`（c14で追加）: 記録対象ヘッダー（`RECORDED_HEADERS`）の期待値。応答にあった記録対象ヘッダー全体と完全一致で比べる。`recorded: false`でも CORS・Cache-Control・Content-Type を固定できる（pingのpongを返す要求で使用中）
@@ -137,7 +139,7 @@ external targetでも、vitest自体と`test/misc/`は`packages/backend`のリ�
 - **環境制御の実行口**: `setRuntimeTestOption`/`sendEnvResetRequest`（`:port+1000/runtime`）はNode.js版テストサーバー固有。Rust版に相当する制御口はない
 - **WebSocket・`/streaming`の契約**: この分離の対象にしていない。external targetから`/streaming`へ繋ぐ経路は今後の作業
 - **外部実行の`CONTRACT_UPDATE`**: responses.jsonはNode.js版が記録した契約なので、外部targetで更新する用途はない（できなくはないが、契約の正を書き換えるので注意）
-- **`HEAD`・`OPTIONS`・`TRACE`・Content-Typeなしの本文**: `request.method`のunionに無く、送信形も表せない（`fetch`が文字列本文に`text/plain;charset=UTF-8`を自動付与する）。`multipart/form-data`は`rawBody`と任意の`contentType`で送れるのでping fixtureに入っている。pingで残る差分は [contract/README.md](./contract/README.md) §6.3 を参照
+- **`HEAD`・`OPTIONS`・`TRACE`・Content-Typeなしの本文**: c25で表せるようにした（`node:http`で送る。[contract/README.md](./contract/README.md) §6.3）
 
 ## 7. CIでのRust版との比較（c14で追加）
 
