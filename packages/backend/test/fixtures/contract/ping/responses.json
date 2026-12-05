@@ -181,6 +181,123 @@
 				}
 			}
 		},
+		"ping/head": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"www-authenticate": "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\"",
+				"access-control-allow-origin": "*"
+			},
+			"body": null
+		},
+		"ping/trace": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"www-authenticate": "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\"",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid param.",
+					"code": "INVALID_PARAM",
+					"id": "3d81ceae-475f-4600-b2a8-2bc116157532",
+					"kind": "client",
+					"info": {
+						"param": "#/type",
+						"reason": "must be object"
+					}
+				}
+			}
+		},
+		"ping/trace/json": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"www-authenticate": "Bearer realm=\"Engawa\", error=\"invalid_request\", error_description=\"Invalid param.\"",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid param.",
+					"code": "INVALID_PARAM",
+					"id": "3d81ceae-475f-4600-b2a8-2bc116157532",
+					"kind": "client",
+					"info": {
+						"param": "#/type",
+						"reason": "must be object"
+					}
+				}
+			}
+		},
+		"ping/options": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid request.",
+					"code": "INVALID_REQUEST",
+					"id": "e14897ec-106a-4c0e-a57b-d5fdc893ee6e",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/options/origin-only": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Invalid request.",
+					"code": "INVALID_REQUEST",
+					"id": "e14897ec-106a-4c0e-a57b-d5fdc893ee6e",
+					"kind": "client"
+				}
+			}
+		},
+		"ping/options/preflight": {
+			"status": 204,
+			"headers": {
+				"access-control-allow-origin": "*",
+				"access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+				"access-control-allow-headers": "content-type,authorization",
+				"vary": "Access-Control-Request-Headers"
+			},
+			"body": null
+		},
+		"ping/options/preflight-no-headers": {
+			"status": 204,
+			"headers": {
+				"access-control-allow-origin": "*",
+				"access-control-allow-methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+				"vary": "Access-Control-Request-Headers"
+			},
+			"body": null
+		},
+		"ping/post/no-content-type": {
+			"status": 415,
+			"headers": {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "private, max-age=0, must-revalidate",
+				"access-control-allow-origin": "*"
+			},
+			"body": {
+				"error": {
+					"message": "Unsupported content type.",
+					"code": "UNSUPPORTED_MEDIA_TYPE",
+					"id": "5b2b8fff-de7b-4d11-b63d-d933de7f2481",
+					"kind": "client"
+				}
+			}
+		},
 		"api/unknown": {
 			"status": 404,
 			"headers": {
