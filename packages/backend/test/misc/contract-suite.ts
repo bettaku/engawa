@@ -59,8 +59,12 @@ export function contractSuite(opts: ContractSuiteOptions): void {
 
 	const recordedCases = opts.cases.filter(c => c.recorded !== false);
 	const expected = opts.expected ?? {};
+	// CONTRACT_CASESで絞ったときは、送る要求が使うtokenだけを頼む（使わないユーザーを作らない）
 	const neededTokens = [...new Set(
-		opts.cases.map(c => requiredToken(c.request.auth)).filter((t): t is keyof ContractTokens => t != null),
+		opts.cases
+			.filter(c => onlyCases == null || onlyCases.has(c.id))
+			.map(c => requiredToken(c.request.auth))
+			.filter((t): t is keyof ContractTokens => t != null),
 	)];
 
 	describe(opts.title, () => {
