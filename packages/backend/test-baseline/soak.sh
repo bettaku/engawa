@@ -35,7 +35,9 @@ fi
 # プロセスが起動してからの ELD 行・遅いクエリ・chart の保存のログを、soak の間ずっと残す。
 # 各計測の .web.log は計測の区間だけなので、計測の合間に起きた保存や最初に遅くなった時刻はこちらで追う
 (
-	docker logs -f "$web" 2>/dev/null | grep --line-buffered -E '^ELD|query is slow|: Updated|: Write skipped|: Failed to save' | grep --line-buffered -oE '^.{1,300}' >> "$OUT/web-key.log"
+	# 行の長さは awk で切る（行ごとに fflush して、止めたときに取りこぼさない）。grep -oE '^.{1,300}' は
+	# macOS の BSD grep で「maximum repetition exceeds 255」になり、何も残らなかった（2026-12-04）
+	docker logs -f "$web" 2>/dev/null | grep --line-buffered -E '^ELD|query is slow|: Updated|: Write skipped|: Failed to save' | awk '{ print substr($0, 1, 300); fflush() }' >> "$OUT/web-key.log"
 ) &
 logs=$!
 
