@@ -2,7 +2,7 @@
 
 作成日: 2026-11-29
 
-状態: 初版＋§9.1（2026-12-04、匿名GETのゲート）。方式の比較と決定は [ADR-0012](../adr/0012-request-splitting.md)。§7 のローカル検証は 2026-11-29 に実施し、1〜5 がすべて期待どおりだった（結果は §7）。検証で見つかった3点（デモのビルド、照会ログが空、照会ログで応答ヘッダーが変わる）は直してある。
+状態: 初版＋§9.1（2026-12-04、匿名GETのゲート）＋§5 の Node版の停止・再起動の注意（2026-12-05、実測あり）。方式の比較と決定は [ADR-0012](../adr/0012-request-splitting.md)。§7 のローカル検証は 2026-11-29 に実施し、1〜5 がすべて期待どおりだった（結果は §7）。検証で見つかった3点（デモのビルド、照会ログが空、照会ログで応答ヘッダーが変わる）は直してある。
 
 関連: [Rust移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §3.1・§7（フェーズ1）・§9・§12（RUST-07）、[contrib/request-splitting/](../../contrib/request-splitting/)、[packages/backend/test-baseline/compose.split.yml](../../packages/backend/test-baseline/compose.split.yml)
 
@@ -102,6 +102,36 @@ curl -si -X POST https://<host>/api/ping -H 'Content-Type: application/json' -d 
 - `X-Engawa-Impl` が全経路 `node` であること
 - `engawa-split` のアクセスログで `impl=node` になったこと、以後の記録が無いこと
 - Rust版を停止した場合は `/healthz` への監視アラートも止める・確認対象から外す
+
+### Node版の停止・再起動を伴うときの注意
+
+切り戻しの戻り先は Node版なので、**切り戻しの間は Node版を止めない・再起動しない**。Node版は Rust版と違い、SIGTERM を受けても readiness を先に落とさず、すぐに受付をやめる。drain の期限もない（2026-12-05 に実測。下の表）。そのため Node版の停止・再起動は、振り分けの有無に関係なく、**全経路が止まる保守作業**として扱う。
+
+- **順番**: Node版の再起動（版の切り戻しなど）も要るときは、先に `routes-enabled/` を空にして reload し、全経路の `X-Engawa-Impl: node` を確かめる。その後で Node版を再起動する。両方を同時に変えない。
+- **再起動の前に**: Node版の `/healthz` が 200 であることを確かめる。振り分け中の経路では、Node版は backup と `@engawa_node` の戻り先なので、Node版が止まっている間は Rust版の readiness が落ちても戻り先がない。
+- **止まっている間の応答**: SIGTERM の直後から新しい接続は拒否される（nginx では 502）。nginx が upstream の keepalive で持っている接続のうち、SIGTERM の時点で処理中だったものには 503 が1回返ってから閉じられる。`/healthz` も応答しなくなるので、監視は停止中のアラートを想定しておく。
+- **終了までの時間**: 処理中の要求が終わるまで待ち、期限はない。処理中だった接続は、応答した後も keep-alive（`Keep-Alive: timeout=72`）のまま残る。その接続をクライアント（nginx）が閉じるか、503 を返すまで、プロセスは終了しない。nginx の upstream の keepalive の既定（`keepalive_timeout 60s`）では、要求がなければ最大で約60秒、終了が遅れうる。
+- **強制終了**: systemd の既定の `TimeoutStopSec`（90秒）や `docker stop` の既定（10秒）を過ぎると SIGKILL で止まる。強制終了すると、終了時のチャートの保存（`ChartManagementService`）が行われない。本番の unit の `TimeoutStopSec`・`KillMode` はリポジトリにないので、適用時に確かめる。
+- **クラスタ構成**: 既定（`CP_DISABLE_CLUSTERING` なし）では、primary が HTTP を受け、worker はキューだけを処理する（[master.ts](../../packages/backend/src/boot/master.ts)、[worker.ts](../../packages/backend/src/boot/worker.ts)）。primary は自分の終了処理を終えると worker に SIGTERM を送り、worker の終了を待たずに exit する（[entry.ts](../../packages/backend/src/boot/entry.ts)）。Docker（tini）では primary だけがシグナルを受ける。systemd の既定（`KillMode=control-group`）では worker も直接 SIGTERM を受ける。
+- **Docker での worker の停止**: 期限切れの SIGKILL とは別に、Docker では primary の exit で worker が止まる。primary が exit すると tini も終了し、コンテナに残った worker は SIGKILL で止まる。worker が終了処理（チャートの保存）を終える前に止まりうる。失われうるのは、worker のメモリに溜まったチャートの差分で、前回の定期保存（20分ごと）より後の分。worker はキューの処理（連合の配送・受信など）で更新するチャートを持つ。Docker では worker の終了時の保存には頼らない。2026-12-05 の実測では、worker の `Write skipped`（保存するものなし）のログは出ていたが、保存するデータがある状態では確かめていない。
+- **`CP_ONLY_SERVER` のとき**: 上の「primary が HTTP を受ける」は既定の場合だけ。クラスタが有効で `CP_ONLY_SERVER` を指定すると、primary は fork だけをして listen せず、worker が HTTP を受ける（[master.ts](../../packages/backend/src/boot/master.ts)、[worker.ts](../../packages/backend/src/boot/worker.ts)）。このとき primary には Nest のアプリがない。そのため SIGTERM を受けても、worker の再起動を止めるだけで終了処理は動かない（[entry.ts](../../packages/backend/src/boot/entry.ts)）。worker に SIGTERM が届かない Docker（tini）では、期限切れの SIGKILL まで止まらないと読める。systemd の `KillMode=control-group` では worker が直接 SIGTERM を受けて終了する。この構成はコードを読んだだけで、実測していない。
+- **`pidFile`**: 終了時に消えない（[fault-injection.md](fault-injection.md) §5）。`pidFile` で生死を判定する監視・スクリプトは、古いファイルを生存と誤認しうる。
+
+#### 実測（2026-12-05）
+
+環境: macOS（Docker Desktop）、`packages/backend/test-baseline` の web（`engawa-baseline:local`、`9695934b3e`、`compose.prof.yml`・`compose.eld.yml` 込み。`--inspect` と ELD の記録あり）、`NODE_ENV=production`、クラスタは既定（primary + worker 1）。`docker kill -s TERM` で tini 経由で primary に送った。処理中の要求は、`POST /api/ping` の本文（2バイト）を1バイトだけ送って作った。Fastify 5.12.7 の既定（`forceCloseConnections: 'idle'`、`return503OnClosing: true`）のまま。
+
+| 条件 | 結果 |
+| --- | --- |
+| 約12時間動いた後、アイドル | SIGTERM から約2秒で exit 0。チャートは全部 `Write skipped`（保存するものがなかった） |
+| SIGTERM 時に空いていた keep-alive 接続 | SIGTERM 直後に閉じられ、次の要求は応答なし |
+| SIGTERM 後の新しい接続（`/healthz`・`/api/ping`） | すべて拒否（Docker のポート転送越しなので「応答なしで切断」に見える） |
+| 処理中の要求、8秒後に本文を完成 | 200 `Connection: keep-alive, Keep-Alive: timeout=72`。その接続をクライアントが開いたままにすると、SIGTERM から69秒後（クライアントが閉じた時点）まで終了しなかった |
+| 同上、3秒後に本文を完成して直ちに閉じる | 閉じてから約0.5秒で exit |
+| 同上、応答後の接続で次の要求を送る | 1回目は 503、その後は応答なしで切断。その後すぐ exit |
+| 処理中の要求、100秒後に本文を完成 | 100秒間プロセスが残り、200 を返して1秒後に exit。内部の期限はなかった |
+
+[baseline/README.md](baseline/README.md) の「10分の負荷の後、SIGTERM から60秒以内に終わらなかった」件が、この keep-alive の待ちと同じ理由かは確かめていない。
 
 ## 6. 応答した実装の確認（ログ・メトリクス）
 
