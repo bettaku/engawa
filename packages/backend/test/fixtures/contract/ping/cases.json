@@ -1,5 +1,5 @@
 {
-	"$comment": "RUST-04+c14: /api/ping のHTTP契約。Rust版への実行口の確認用。DB行・tokenを使う要求は含まない（認証はRust版にまだない）。pongを返す要求は、pongが実行ごとに変わるので recorded:false で、ステータスとヘッダー（CORS・Cache-Control・Content-Type）だけをexpectで見る（本文は比較も正規化もしない、計画§8.2）。エラーなど応答が固定される要求は responses.json の記録と、ヘッダー・エラー本文（error.message/code/id/kind/info・WWW-Authenticate）まで比べる。HEAD・OPTIONS・TRACE・Content-Typeなしの本文はfetchが送れないので対象外（Node版とRust版の差分が残ることが分かっている。docs/rust-migration/contract/README.md §6.3）",
+	"$comment": "RUST-04+c14: /api/ping のHTTP契約。Rust版への実行口の確認用。DB行・tokenを使う要求は含まない（認証はRust版にまだない）。pongを返す要求は、pongが実行ごとに変わるので recorded:false で、ステータスとヘッダー（CORS・Cache-Control・Content-Type）だけをexpectで見る（本文は比較も正規化もしない、計画§8.2）。エラーなど応答が固定される要求は responses.json の記録と、ヘッダー・エラー本文（error.message/code/id/kind/info・WWW-Authenticate）まで比べる。HEAD・OPTIONS（CORSのpreflight）・TRACE・Content-Typeなしの本文は、harnessが生のHTTPで送る（c25。request.headers があるか、TRACEか、rawBody に contentType がないとき。docs/rust-migration/contract/README.md §6.3）",
 	"cases": [
 		{
 			"id": "ping/post",
@@ -110,6 +110,67 @@
 			"id": "ping/post/multipart",
 			"name": "multipart/form-dataはパーサーがあるが、pingは本文を読まないのでINVALID_PARAM",
 			"request": { "method": "POST", "path": "ping", "rawBody": "--contract\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n1\r\n--contract--\r\n", "contentType": "multipart/form-data; boundary=contract", "auth": "none" }
+		},
+		{
+			"id": "ping/head",
+			"name": "HEADも本体を処理し、本文がないのでINVALID_PARAM（応答の本文は空）",
+			"request": { "method": "HEAD", "path": "ping", "auth": "none" },
+			"apiJson": false
+		},
+		{
+			"id": "ping/trace",
+			"name": "TRACEも本体を処理し、本文がないのでINVALID_PARAM",
+			"request": { "method": "TRACE", "path": "ping", "auth": "none" },
+			"apiJson": false
+		},
+		{
+			"id": "ping/trace/json",
+			"name": "TRACEの本文は読まれない（JSONでもINVALID_PARAM）",
+			"request": { "method": "TRACE", "path": "ping", "rawBody": "{}", "contentType": "application/json", "auth": "none" },
+			"apiJson": false
+		},
+		{
+			"id": "ping/options",
+			"name": "preflightでないOPTIONS（Originなし）はCORSのプラグインが400 INVALID_REQUEST（Cache-Controlなし）",
+			"request": { "method": "OPTIONS", "path": "ping", "auth": "none" },
+			"apiJson": false
+		},
+		{
+			"id": "ping/options/origin-only",
+			"name": "OriginだけのOPTIONS（Access-Control-Request-Methodなし）も400 INVALID_REQUEST",
+			"request": { "method": "OPTIONS", "path": "ping", "headers": { "Origin": "https://contract.example" }, "auth": "none" },
+			"apiJson": false
+		},
+		{
+			"id": "ping/options/preflight",
+			"name": "CORSのpreflightは204。許可するメソッドの一覧と、要求したヘッダーをそのまま返す",
+			"request": { "method": "OPTIONS", "path": "ping", "headers": { "Origin": "https://contract.example", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,authorization" }, "auth": "none" },
+			"apiJson": false
+		},
+		{
+			"id": "ping/options/preflight-no-headers",
+			"name": "Access-Control-Request-Headersのないpreflightは、Access-Control-Allow-Headersを返さない",
+			"request": { "method": "OPTIONS", "path": "ping", "headers": { "Origin": "https://contract.example", "Access-Control-Request-Method": "POST" }, "auth": "none" },
+			"apiJson": false
+		},
+		{
+			"id": "ping/post/origin",
+			"name": "Originのある要求もpongを返す。CORSのヘッダーはAccess-Control-Allow-Originだけ",
+			"request": { "method": "POST", "path": "ping", "body": {}, "headers": { "Origin": "https://contract.example" }, "auth": "none" },
+			"recorded": false,
+			"expect": {
+				"status": 200,
+				"headers": {
+						"content-type": "application/json; charset=utf-8",
+						"cache-control": "private, max-age=0, must-revalidate",
+						"access-control-allow-origin": "*"
+				}
+			}
+		},
+		{
+			"id": "ping/post/no-content-type",
+			"name": "本文があるのにContent-Typeがなければ415 UNSUPPORTED_MEDIA_TYPE",
+			"request": { "method": "POST", "path": "ping", "rawBody": "{}", "auth": "none" }
 		},
 		{
 			"id": "api/unknown",

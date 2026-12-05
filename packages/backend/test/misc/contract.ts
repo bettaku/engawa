@@ -6,6 +6,8 @@
 // RUST-03: HTTP契約の要求の送り方、応答の記録の形、api.jsonとの照合。
 // 実装（Node.js・Rust）やDIに依存させない。公開HTTPと、要求ごとのtokenだけを受け取る
 
+import * as http from 'node:http';
+
 export type ContractAuth =
 	| 'none'
 	| 'native'
@@ -20,12 +22,15 @@ export type ContractCase = {
 	id: string;
 	name: string;
 	request: {
-		method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+		method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'TRACE';
 		path: string;
 		query?: Record<string, string>;
 		body?: Record<string, unknown>;
+		/** 本文をそのまま送る。contentTypeがなければContent-Typeを付けない（生のHTTPで送る） */
 		rawBody?: string;
 		contentType?: string;
+		/** 追加の要求ヘッダー（CORSのOrigin・Access-Control-Request-*など）。指定したら生のHTTPで送る */
+		headers?: Record<string, string>;
 		auth: ContractAuth;
 	};
 	/** falseならapi.jsonで応答を検査しない（api.jsonに載らない要求） */
@@ -77,6 +82,11 @@ export const RECORDED_HEADERS = [
 	'www-authenticate',
 	'retry-after',
 	'access-control-allow-origin',
+	'access-control-allow-methods',
+	'access-control-allow-headers',
+	'access-control-expose-headers',
+	'access-control-max-age',
+	'vary',
 ] as const;
 
 /** 要求のauthが必要とするtoken。tokenの要らないauthはnull（adapterが必ず用意するとは限らない） */
@@ -134,29 +144,79 @@ export async function performContractCase(baseUrl: string, c: ContractCase, toke
 		if (request.contentType != null) headers['Content-Type'] = request.contentType;
 		body = request.rawBody;
 	}
+	Object.assign(headers, request.headers);
 
 	const url = new URL(`api/${request.path}`, baseUrl);
 	for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
 
-	const res = await fetch(url, { method: request.method, headers, body, redirect: 'manual' });
+	const res = needsRawHttp(c)
+		? await sendRaw(url, request.method, headers, body)
+		: await sendFetch(url, request.method, headers, body);
 
 	const recordedHeaders: Record<string, string> = {};
 	for (const name of RECORDED_HEADERS) {
-		const value = res.headers.get(name);
+		const value = res.header(name);
 		if (value != null) recordedHeaders[name] = value;
 	}
 
-	const text = await res.text();
 	let parsed: unknown;
-	if (text === '') {
+	if (res.text === '') {
 		parsed = null;
-	} else if (res.headers.get('content-type')?.startsWith('application/json')) {
-		parsed = JSON.parse(text);
+	} else if (res.header('content-type')?.startsWith('application/json')) {
+		parsed = JSON.parse(res.text);
 	} else {
-		parsed = text;
+		parsed = res.text;
 	}
 
 	return { status: res.status, headers: recordedHeaders, body: parsed };
+}
+
+type RawResponse = {
+	status: number;
+	/** ヘッダーの値。同じ名前が複数あれば`, `でつなぐ（fetchのHeaders.getと同じ） */
+	header(name: string): string | null;
+	text: string;
+};
+
+/**
+ * fetchでは送れない要求か。fetch（undici）はTRACEを送れず、文字列の本文にはContent-Typeを
+ * 自動で付ける。CORSのOrigin・Access-Control-Request-*はブラウザでは禁止ヘッダーなので、
+ * fetchの実装に左右されないよう生のHTTPで送る
+ */
+export function needsRawHttp(c: ContractCase): boolean {
+	const { request } = c;
+	return request.method === 'TRACE'
+		|| (request.rawBody != null && request.contentType == null)
+		|| request.headers != null;
+}
+
+async function sendFetch(url: URL, method: string, headers: Record<string, string>, body: string | undefined): Promise<RawResponse> {
+	const res = await fetch(url, { method, headers, body, redirect: 'manual' });
+	const text = await res.text();
+	return { status: res.status, header: name => res.headers.get(name), text };
+}
+
+/** 生のHTTP/1.1で送る。指定したヘッダーとHost・Content-Length（本文があるとき）だけを付ける */
+function sendRaw(url: URL, method: string, headers: Record<string, string>, body: string | undefined): Promise<RawResponse> {
+	return new Promise((resolve, reject) => {
+		const outgoing: Record<string, string> = { ...headers };
+		if (body != null) outgoing['Content-Length'] = String(Buffer.byteLength(body));
+		const req = http.request(url, { method, headers: outgoing, agent: false }, res => {
+			const chunks: Buffer[] = [];
+			res.on('data', (chunk: Buffer) => chunks.push(chunk));
+			res.on('end', () => {
+				const values = res.headersDistinct;
+				resolve({
+					status: res.statusCode ?? 0,
+					header: name => values[name.toLowerCase()]?.join(', ') ?? null,
+					text: Buffer.concat(chunks).toString('utf8'),
+				});
+			});
+			res.on('error', reject);
+		});
+		req.on('error', reject);
+		req.end(body);
+	});
 }
 
 /**
