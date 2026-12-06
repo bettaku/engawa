@@ -121,6 +121,8 @@ inventory（[write-sites.csv](../rust-migration/inventory/write-sites.csv)、[ta
 - **R7** 定期ジョブは単一持ち主。「DB を読んでキューに流す」だけの reconcile/sweep 系（`sweepNoteOutbox`、`reconcileNotePost` 系）はデータを書かないのでキュー持ち主（当面 Node.js）に残せる。
 - **R8** DDL は TypeORM マイグレーションのみが管理元（§6）。Rust 側はテーブル定義を書かない。
 
+この規則を write-sites.csv の各行に当てた表は [write-ownership.md](../rust-migration/write-ownership.md)（本体は [write-ownership.csv](../rust-migration/write-ownership.csv)）にある。
+
 ### 7. 工数への反映（工数更新）
 
 - outbox 機構そのものは既存実装を写す範囲で小さい。新規に要るのは汎用表・中継サービス・sweep/drain の整備で、人日オーダと見込む（未計測。PoC は 2026-11-29 に通ったが、工数の再見積もりは RUST-08 のまとめで行う）。
