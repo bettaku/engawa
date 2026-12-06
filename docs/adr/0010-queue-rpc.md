@@ -132,7 +132,7 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 - 公式の説明: 「ほかのSDKと同じLuaスクリプトとRedisデータ構造」「Node.js（他SDK）が登録したジョブをRust workerが処理でき、その逆もできる」「デプロイを言語混在にできる」。Luaスクリプトは`include_str!`でコンパイル時に埋め込む。
 - v5→v6は「Redisデータ構造に破壊的変更なし」（PR #4252）。ただしv6はlegacy repeatableデータ検出でエラーになる。現行コードは`upsertJobScheduler`系だけを使っている。
 - データ形式: `data`フィールドはJSON文字列、`opts`はmsgpack。`addJob`の引数もmsgpack配列（Python実装の`scripts.py`で確認）。Rust側は`job.data()`で`serde_json`相当を返す。
-- metaキーの`version`フィールドはNodeがキュー作成時に書く互換確認用。`skipVersionCheck`は「v5.0.0以上であることの検証を回避」。**Rustクレートはmetaの`library`フィールドに`bullmq-official:x.y.z`を書く**（docs.rsの`queue.rs`ソース）。Node 5.61.0 workerが`version`未設定や`bullmq-official:*`値のキューをどう扱うかは未確認。要実機検証（`skipVersionCheck`で回避できるか含む）。
+- metaキーの`version`フィールドは、Nodeがキュー作成時に`bullmq:<版>`を書く。**Rustクレートはmetaの`library`フィールドに`bullmq-official:0.1.0`（1.5.3でも固定値）を書く**（`queue.rs`の定数`BULLMQ_VERSION`）。2026-12-06にソースを読んだ結果、どちらのフィールドもLuaスクリプトとNodeのworkerは読まず、処理を拒む根拠にならない。`skipVersionCheck`はRedisサーバーの版の確認を省くオプションで、BullMQの版とは関係がない（2026-11-29の記述「v5.0.0以上であることの検証を回避」は誤りだったので直した。「3つの版のLuaスクリプトの差分」の条件5）。
 - シャットダウンの差分: Node SDKの`close()`は実行中ジョブを無期限に待つが、**Rust SDKの`close(timeout_ms)`は期限切れで未完了の処理を中断する**（graceful shutdownの公式ページ）。停止手順の設計がSDK間で変わる。
 - カスタムbackoff（`settings.backoffStrategy`）はJS関数で、失敗時にworker側が遅延を計算してRedisに書く。Rust workerでは同じ関数をRustで再実装する必要がある（`httpRelatedBackoff`を持つdeliver・inbox・webhook系で差が出ないか要検証）。
 - ジョブデータの版: 処理側がpayloadの`v`を見て新旧を判別し、未知の版は`UnrecoverableError`相当にする仕組み（queue-jobs.md）を、Rust側でも同じ意味で持つ。
@@ -142,12 +142,12 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 | 項目 | 確かめる内容 | 状態 |
 | --- | --- | --- |
 | enqueue | Nodeの`add`/`addBulk`（jobId、delay、attempts、custom backoff、removeOnComplete/Fail、priority）で登録したジョブをRust workerが処理・結果一致。逆方向（Rust add→Node worker処理）も | 未確認 |
-| claim | Node 5.61.0 workerがRust側で登録したキューをclaimするか。meta`version`/`library`の扱いと`skipVersionCheck`の要否 | 未確認 |
+| claim | Node 5.61.0 workerがRust側で登録したキューをclaimするか。meta`version`/`library`の扱い | 静的には妨げなし（2026-12-06、ソースを読んだ。meta の版のフィールドを読むコードがない）。実機は未確認（c18） |
 | lock更新 | Rust workerのlock更新周期と既定値。Node workerに対する見え方 | 未確認 |
 | stalled | Rust workerをkillしてNode workerがstalled回収するか（逆も）。`stc`カウントの扱い | 未確認 |
 | retry・backoff | `attempts`、fixed/exponential backoff、`settings.backoffStrategy`（JS関数）をRustで再実装したときの一致 | 未確認 |
 | delayed | `delay`オプション、`job.moveToDelayed(token)`相当のRust APIの有無と互換 | 未確認 |
-| scheduler | `upsertJobScheduler`/`getJobSchedulers`/`removeJobScheduler`のキー体系。Nodeが登録した定期ジョブをRust workerが実行するか、二重登録にならないか | 未確認 |
+| scheduler | `upsertJobScheduler`/`getJobSchedulers`/`removeJobScheduler`のキー体系。Nodeが登録した定期ジョブをRust workerが実行するか、二重登録にならないか | キー体系は同じ（2026-12-06、静的）。cronの計算ライブラリと`tz`の既定が違う（「3つの版のLuaスクリプトの差分」の条件3）。実機は未確認 |
 | 失敗・完了の保持 | `removeOnComplete`/`removeOnFail`（`{age,count}`と`true`）の解釈の一致。`UnrecoverableError`相当の扱い | 未確認 |
 | 管理API | `getJobCounts`/`getJobs`/`getJob`/`getJobLogs`/`clean`/`promoteJobs`/`job.retry`/`promote`/`remove`/`queue.remove(jobId)`/`getMetrics`/`isPaused`/`obliterate`の網羅。管理画面（`admin/queue/*`）とbull-board系の互換 | 未確認 |
 | QueueEvents | 両SDKが同じevents streamを読み書きするか（完了・失敗・進捗イベントの混在観測） | 未確認 |
@@ -156,6 +156,102 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 | 依存の固定 | `bullmq-official`の`redis`/`tokio`/`serde`完全一致指定が、`backend-rs`の`Cargo.lock`で解決できるか（ADR-0006の懸念。現行のbackend-rsはredis 1.8.1/tokio 1.54.1/serde 1.0.229と一致） | 未確認 |
 
 計画§5.3「Redisのキーを推測して操作する独自互換実装は作らない」を前提に、上表は**実機で対象版を動かして確かめる**項目として維持する。確認日・版・結果は実施時に本ADRまたは後続ADRへ記録する。
+
+## 3つの版のLuaスクリプトの差分（c17、2026-12-06）
+
+フェーズ5でRustがキューを直接扱う前に、Node 5.61.0・Node 6.x・`bullmq-official`のLuaスクリプトを静的に読み比べた。実機では動かしていない。実機の相互運用はc18で確かめる。
+
+### 読んだもの
+
+2026-12-06 にパッケージを取得し、展開したファイルを読んだ。
+
+| 対象 | 版 | 公開日 | 上流のコミット | 取得元・sha256 |
+| --- | --- | --- | --- | --- |
+| Node `bullmq`（現行） | 5.61.0 | 2025-10-06 | `d3fff80f7135251db65e22cba8852a5584030cb1`（npmの`gitHead`） | `npm pack bullmq@5.61.0`、`7337ee9a…e093` |
+| Node `bullmq`（6.x系の最新） | 6.7.12 | 2026-12-03 | `9640692f4ac5ed805a6a31f297c19ac524ecdb1b`（npmの`gitHead`） | `npm pack bullmq@6.7.12`、`24a23748…0cfc` |
+| `bullmq-official`（Rust） | 1.5.3 | 2026-12-02 | `f4c636cef9858165de11480542244e7c78baea27`（`.cargo_vcs_info.json`、`dirty: true`） | crates.ioの`.crate`、`18816f20…5eee`（crates.ioのchecksumと一致） |
+| 参考: Node `bullmq` 5.x系の最新 | 5.81.6 | 2026-11-21 | `360b51c7f483b1f280b51d3566345b8658578381` | `npm pack bullmq@5.81.6`。下の「pause」の確認だけに使った |
+
+比べ方:
+
+- Nodeは`dist/cjs/commands/*.lua`（`@include`を展開する前のもの）と、`dist/cjs/scripts/*.js`に埋め込まれた展開後のスクリプトの両方を読んだ。
+- Rustは`src/commands/*.lua`（展開済み、`include_str!`で埋め込む）を読んだ。
+- ADR-0006・本ADRの`bullmq-official`は、crates.ioの`bullmq-official`（上流`taskforcesh/bullmq`の`rust/`ディレクトリ）を指す。
+
+### 結論
+
+1. **`bullmq-official` 1.5.3のLuaスクリプト64本は、Node 6.7.12の展開後のスクリプト64本とバイト単位で同じ**。ファイル名とキーの数も同じ。Rustクレートは「Node 6.x系の最新と同じスクリプト」を持つ。Node 5.61.0とは同じではない。
+2. Node 5.61.0とNode 6.7.12は、スクリプトの数が49本と64本で違う。差の多くは追加機能（relay 14本、deduplicationの拡張、flow）と、旧形式の定期ジョブ（`repeat` API）の削除である。
+3. Redisのキー名（`<prefix>:<queue>:wait`など19種）、ジョブのhashの主なフィールド、ロックのキーと更新の手順は、3つの版で同じ。
+4. **キーの使い方で1点だけ、意味の変わる差がある。一時停止（pause）中に、ジョブをどのリストに置くか**（下の「互換が崩れる条件」の1）。
+
+### 差分の表
+
+「v5」はNode 5.61.0、「v6」はNode 6.7.12、「Rust」は`bullmq-official` 1.5.3。RustのスクリプトはNode 6.7.12と同じなので、表のv6の列はRustにも当てはまる。
+
+#### キーの構造
+
+| 項目 | v5 | v6・Rust | 差の意味 |
+| --- | --- | --- | --- |
+| キュー単位のキー | `""`・`active`・`wait`・`waiting-children`・`paused`・`id`・`delayed`・`prioritized`・`stalled-check`・`completed`・`failed`・`stalled`・`repeat`・`limiter`・`meta`・`events`・`pc`・`marker`・`de` | 同じ19種（Node`queue-keys.js`、Rust`keys.rs`） | なし |
+| ジョブのhash | `<prefix>:<queue>:<jobId>`。`name`・`data`（JSON）・`opts`（JSON。`storeJob`の`cjson.encode`）・`timestamp`・`delay`・`priority`・`atm`・`ats`・`stc`・`rjk`・`deid`・`defa`・`pb`など | 同じ | 追加の引数はmsgpackで、保存する`opts`はJSON。本ADRの「データ形式」の記述は、引数の形式としては正しい |
+| optsの短縮名 | `de`・`fpof`・`cpof`・`idof`・`kl`・`rdof`。エンコード時に旧名`debounce`→`de`も受ける | v6は同じ6種で、`debounce`の受け付けをやめた。Rustは`fpof`・`cpof`・`idof`・`rdof`・`de`を書き、`kl`は書かない | Engawaはdeduplication・debounce・flow・keepLogsを使わない（`QueueService.ts`をgrep） |
+| ロックのキー | `<jobKey>:lock`、値はworkerのtoken、`SET PX lockDuration` | 同じ | なし |
+| 定期ジョブ | `repeat`（zset）と`repeat:<schedulerId>`（hash）。ジョブIDは`repeat:<schedulerId>:<millis>`。旧`repeat` API用の`addRepeatableJob`・`removeRepeatable`・`updateRepeatableJobMillis`がある | 同じキー。旧API用の3本はない。`nrjid`（前回ジョブに次のジョブIDを書くフィールド）を書かない | 下の「互換が崩れる条件」の4 |
+| deduplication | `<prefix>:<queue>:de:<id>` | 同じキーに加えて、次のジョブを保留する`<prefix>:<queue>:dn:<id>`（hash）。`debounced`イベントを出さない | Engawaは使わない |
+| relay | なし | `relay*`の14本（v6の新機能） | 既存のキューのキーには触れない |
+| meta | `opts.maxLenEvents`、`version`（`bullmq:5.61.0`）、`paused`、`concurrency`、`max`・`duration` | Node v6は同じ（`version`は`bullmq:6.7.12`）。Rustは`version`を書かず、`library`に`bullmq-official:0.1.0`を書く（`queue.rs`の定数`BULLMQ_VERSION`。クレートの版1.5.3と一致しない） | 下の「互換が崩れる条件」の5 |
+
+#### ジョブの状態遷移
+
+| 遷移 | v5 | v6・Rust | 差の意味 |
+| --- | --- | --- | --- |
+| 登録（`addStandardJob`ほか） | 一時停止中は`paused`リストへ、そうでなければ`wait`へ（`getTargetQueueList`） | 一時停止中も`wait`へ置き、`meta.paused`の有無だけで取り出しを止める（`isQueuePausedOrMaxed`）。`paused`リストには新しく置かない | **意味が変わる** |
+| pause | `wait`を`paused`へ`RENAME`し、`meta.paused=1` | `meta.paused=1`とmarkerの削除だけ。リストは動かさない | **意味が変わる** |
+| resume | `paused`を`wait`へ`RENAME`（`wait`が既にあれば上書き） | 旧`paused`リストが残っていれば、`wait`が無いときは`RENAME`、あるときは7000件ずつ`wait`へ移し、残りの件数を返す。Node v6は0になるまで繰り返す。Rustの`resume()`は1回しか呼ばない | **意味が変わる** |
+| wait/prioritized→active（`moveToActive`） | `wait`から`RPOPLPUSH`、無ければ`prioritized`から。トークンでロック | 同じ（取り出し処理を`fetchNextJob`にまとめた）。待ちの対象は常に`wait` | 一時停止の扱い以外は同じ |
+| active→completed/failed（`moveToFinished`） | トークンを照合してから移す。次のジョブも続けて取る | 同じ。deduplicationの保留ジョブの再登録（`requeueDeduplicatedJob`）が増えた。`removeOnComplete/Fail`の`age`での削除は、1回に`keepJobs.limit`（既定1000）件まで | Engawaの`removeOnFail: {age, count}`は、件数が多いと1回で消し切らないことがある |
+| active→delayed（`moveToDelayed`） | キー8個 | キー11個。移したあとに次のジョブも取れる（`fetchNext`） | 各SDKは自分のスクリプトを使うので衝突しない |
+| stalled回収（`moveStalledJobsToWait`） | ロックが無いactiveを`wait`へ戻し、`stc`を増やす。上限を超えたら`defa`（遅延失敗の理由）を書き、次に取り出したworkerが失敗にする。定期ジョブかどうかは`opts.repeat`で判定 | 同じ流れ。定期ジョブかどうかは`rjk`と`repeat:<id>`のhashの有無で判定（キー9個） | 定期ジョブの判定が違う（「互換が崩れる条件」の4）。`defa`はv5・v6・Rustのworkerがどれも読む（Node`worker.js`、Rust`worker.rs`の`deferred_failure`） |
+| retry・promote・changePriority・moveJobFromActiveToWait | 一時停止中は`paused`リストへ戻す | 常に`wait`へ戻す | 一時停止の扱いだけ違う |
+| 定期ジョブの登録（`addJobScheduler`） | patternでジョブIDが衝突したら`-10`を返す。everyでは次の枠を1つだけ試す | patternで前回のジョブを消せたなら衝突してもスケジューラーを保存する。everyでは最大32枠先まで探す。`every`を変えたら起点を作り直す。offsetの計算を変えた | Engawaはpatternだけを使う |
+
+#### ロックの扱い
+
+| 項目 | v5 | v6・Rust | 差の意味 |
+| --- | --- | --- | --- |
+| 取得 | `moveToActive`で`SET <jobKey>:lock <token> PX lockDuration` | 同じ | なし |
+| 更新（`extendLock`・`extendLocks`） | tokenが一致すれば`SET PX`して`stalled`集合から外す。一致しない・無いときは失敗として返す | 同じ（無い場合と不一致を分けて書いたが、結果は同じ）。`extendLock`はコメントの綴りの修正だけ | なし |
+| 解放（`releaseLock`） | tokenが一致すれば消す | 同じ（コメントだけ違う） | なし |
+| 既定値 | `lockDuration` 30000ms、更新はその半分、`stalledInterval` 30000ms、`maxStalledCount` 1 | Rustの`WorkerOptions::default()`も同じ値（`options.rs`） | なし |
+| レート制限との関係 | 取り出すたびに`limiter`を増やす | `defa`のあるジョブ（失敗させるだけのジョブ）は数えない | 小さい |
+
+### Rust側から同じキューを扱うと互換が崩れる条件
+
+`bullmq-official` 1.5.3は、Node 6.7.12と同じスクリプトを使う。次の条件では、Node 5.61.0と同じキューを共有すると結果が変わる。各SDKは自分の版のスクリプトを`EVALSHA`で呼ぶので、スクリプトのキーの数が違うこと自体は衝突しない。崩れるのは、Redis上のデータの意味が違う場合である。
+
+1. **一時停止（pause）を使う場合。混在中は使わない。**
+   - Node 5.61.0は、一時停止中に登録したジョブや戻したジョブを`paused`リストへ置く。Rust（とNode 6.x）のworkerは`wait`しか見ないので、それらのジョブは再開されるまで処理されない。
+   - Node 5.61.0の`resume`は`paused`を`wait`へ`RENAME`する。Rust・Node 6.xが一時停止中に`wait`へ置いたジョブがあると、**`wait`が上書きされ、そのジョブIDがリストから消える**（ジョブのhashだけが残る）。
+   - Rustの`resume()`は、旧`paused`リストを1回あたり7000件までしか`wait`へ移さず、繰り返さない。
+   - 現行のEngawaのコードは`isPaused()`を読むだけで、`pause`・`resume`を呼ばない（`QueueService.ts`・`admin/queue/*`をgrep）。運用で一時停止する手段（bull-board系の管理画面やredis-cli）を使う場合が該当する。5.x系の最新5.81.6も、v5と同じ`paused`リストの方式のまま。
+2. **stalledの判定と回収を、別のSDKのworkerが行う場合。** 回収は`stalled`集合とロックだけを見るので、v5・v6・Rustのどれが回収しても`wait`へ戻る。上限を超えたジョブには`defa`が書かれ、どのworkerが取り出しても失敗になる。この点の静的な差は見つからなかった。ただし、`stc`・`atm`の数え方は実機で確かめていない（c18）。
+3. **Node 5.61.0とRustの両方から`upsertJobScheduler`を呼ぶ場合。**
+   - 次の実行時刻を計算するライブラリが違う。Nodeは`cron-parser`（5.61.0は`^4.9.0`、6.7.12は`5.10.7`）、Rustは`croner`（`job_scheduler.rs`の`next_cron_millis`）。秒の扱いやタイムゾーンの解釈が違うと、ジョブIDの`repeat:<id>:<millis>`がずれる。その場合、同じ時刻の実行が2つ登録されたり、互いに前回のジョブを置き換えたりしうる。
+   - **`tz`を指定しないときの基準が違う。** Node 5.61.0は`cron-parser`の`parseExpression`に`tz`を渡さないので、プロセスのローカル時刻で解釈する（`repeat.js`）。Rustは`tz`が無ければUTCで解釈する。Engawaの`upsertJobScheduler`は`tz`を渡していない（`QueueService.ts`の`REPEATABLE_SYSTEM_JOB_DEF`）。サーバーのTZがUTC以外なら、`'0 0 * * *'`のようなジョブの実行時刻がNodeとRustでずれる。Rustに移すなら、`tz`を明示して両方で同じ値にする。
+   - patternの衝突時の扱いが違う。v5は`-10`を返して登録をやめる。v6・Rustは前回のジョブを消せればスケジューラーを保存する。
+   - スケジューラーを登録する側は、1つのSDKに限る。
+4. **定期ジョブがstalledになった場合。** v5は`opts.repeat`で定期ジョブかどうかを判定し、v6・Rustは`rjk`と`repeat:<id>`のhashで判定する。Node 5.61.0とRustのスケジューラーは、どちらも`opts.repeat`と`rjk`を書く（Node`job-scheduler.js`、Rust`job_scheduler.rs`）。そのため、`upsertJobScheduler`で登録したジョブでは結果は同じになるはずである。`repeat:<id>`のhashを消したあとに残ったジョブだけ、v6・Rustは上限を超えたら失敗にし、v5は失敗にしない。v5は`nrjid`を前回のジョブに書くが、v6・Rustは書かず、読みもしない。
+5. **metaで版を判別しようとする場合。** Nodeは`meta.version`に`bullmq:<版>`を書き、Rustは`meta.library`に`bullmq-official:0.1.0`（固定値）を書く。**v5・v6・RustのLuaスクリプトとNodeのworkerは、どちらのフィールドも読まない**（Luaは`grep`で0件。Nodeは`Queue#getVersion()`が`version`を返すだけ）。したがって、どちらかのSDKがキューを作ったことで、もう一方のworkerが処理を拒むことは静的には起きない。`skipVersionCheck`は**Redisサーバーの版**の確認を省くオプションで（Node`redis-connection.js`の`getRedisVersion`）、BullMQの版とは関係がない。本ADRの「`skipVersionCheck`はv5.0.0以上の検証を回避」という記述は誤りだった（下で直した）。
+6. **custom backoffを使うジョブ。** 再試行の遅延はworkerが計算する。Engawaの`httpRelatedBackoff`（JS関数）と同じものを、Rust側で`BackoffStrategy::Custom`に渡す関数として実装しない限り、遅延が変わる。Luaの差ではないが、混在すると崩れる条件として記録する。
+7. **`removeOnComplete`・`removeOnFail`の`age`で消す件数。** v6・Rustは1回の完了・失敗ごとに最大1000件しか消さない。v5は上限なく消す。混在中は、どのworkerが完了させたかで、消える量が変わる。最終的な状態は同じ。
+8. **deduplication・flow・優先度・LIFOを使う場合。** v6でスクリプトが大きく変わった（`dn:`キー、`keepLastIfActive`、親子の依存の解放）。Engawaは現在これらを使わない（優先度とLIFOは`HttpRequestService.ts`の別の`lifo`で、BullMQではない）。使い始めるなら、混在をやめてから使う。
+
+### この比較から言えること
+
+- 「Rust（`bullmq-official` 1.5.3）とNode 5.61.0を同じキューで混在させる」ことは、静的には**一時停止を使わない・スケジューラーの登録をどちらかに寄せる・custom backoffをRustでも実装する**という条件つきで成り立つ見込みである。実機での確認はc18で行う。
+- Node側を6.7.12へ上げれば、スクリプトはRustと同じになる。上の1・3（衝突時の扱い）・4・5・7・8は消え、残るのは3（cronの計算ライブラリと`tz`の既定）・6（backoff）だけになる。ADR-0006 要判断#1は「(b) 互換がないと分かってから上げる」に決まっている。この比較は、上げる理由の一つ（一時停止の意味の違い）になる。
+- `bullmq-official`はパッチ版ごとにNode 6.xの最新のスクリプトを取り込んでいる（1.5.3は6.7.12と同じ）。Rust側の版を固定する場合、同じスクリプトを持つNodeの版を、版を上げるたびにこの方法で確かめる。
 
 ## 決定案
 
@@ -177,7 +273,8 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 - [ ] S1の往復コストが、deliver級（128同時・128/秒）のジョブで許容範囲か。RUST-02の計測と突合
 - [ ] `bullmq-official`の相互運用マトリクス（上表・未確認項目）
 - [ ] Unix socketのアクセス制御（ファイル権限・ディレクトリ配置）と共有シークレットの組み合わせを、本番想定の構成で確かめる
-- [ ] Node 5.61.0 workerが`bullmq-official`作成のキュー（meta `library`フィールド）を処理する挙動、`skipVersionCheck`の要否
+- [x] Node 5.61.0・6.x・`bullmq-official`のLuaスクリプトの差分（2026-12-06、静的。「3つの版のLuaスクリプトの差分」）
+- [ ] Node 5.61.0 workerが`bullmq-official`作成のキュー（meta `library`フィールド）を処理する挙動の実機確認（静的には妨げなし。c18）
 
 ## 影響
 
@@ -206,8 +303,9 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 - 冪等ジョブの指針: <https://docs.bullmq.io/patterns/idempotent-jobs>
 - 手動ジョブ処理（ロック・extendLock・startStalledCheckTimer）: <https://docs.bullmq.io/patterns/manually-fetching-jobs>
 - `bullmq-official`: <https://crates.io/crates/bullmq-official>、<https://docs.rs/crate/bullmq-official/latest>、<https://docs.bullmq.io/rust/introduction>、<https://bullmq.io/news/260712/rust-release/>
-- Rust SDKがmetaに書く`library`フィールド（`bullmq-official:x.y.z`）: <https://docs.rs/bullmq-official/latest/src/bullmq/queue.rs.html>
+- Rust SDKがmetaに書く`library`フィールド（1.5.3では`bullmq-official:0.1.0`の固定値）: <https://docs.rs/bullmq-official/latest/src/bullmq/queue.rs.html>
+- Luaスクリプトの比較（取得日2026-12-06）: `npm pack bullmq@5.61.0`・`bullmq@6.7.12`・`bullmq@5.81.6`、<https://static.crates.io/crates/bullmq-official/bullmq-official-1.5.3.crate>、上流 <https://github.com/taskforcesh/bullmq>（コミットは「3つの版のLuaスクリプトの差分」の表）
 - v5→v6移行とRedis構造の互換: <https://docs.bullmq.io/guide/migrations/migrate-from-v5-to-v6>、<https://github.com/taskforcesh/bullmq/pull/4252>、<https://docs.bullmq.io/changelog>、<https://bullmq.io/news/260927/bullmq-v6-postgresql/>
 - `skipVersionCheck`・`QueueMeta.version`: <https://docs.bullmq.io/api/interfaces/v6.QueueBaseOptions.html>、<https://docs.bullmq.io/api/interfaces/v6.QueueMeta.html>
 - ジョブのRedis上の形式（`data`=JSON、`opts`=msgpack、addJob引数=msgpack）: <https://docs.bullmq.io/guide/jobs/job-data>、<https://redis.io/docs/latest/integrate/bullmq/>、<https://github.com/taskforcesh/bullmq/blob/master/python/bullmq/scripts.py>
-- 未確認: `close()`の呼び出し順によるforce無効化（第三者の報告のみ、要自前確認）、Node 5.61.0 workerが`bullmq-official`作成キューを処理する挙動、meta `version`/`library`の混在時の扱い、Rust SDKの`moveToDelayed`相当API、stalled回収時の`attemptsMade`・`stc`の正確な挙動（S5では回収後も `attemptsMade` は1だった。1回の観測のみ）
+- 未確認: `close()`の呼び出し順によるforce無効化（第三者の報告のみ、要自前確認）、Node 5.61.0 workerが`bullmq-official`作成キューを処理する挙動の実機確認、Rust SDKの`Job::move_to_delayed(timestamp)`（1.5.3にある。tokenは引数に取らず、ジョブが持つworkerのtokenを使う）とNodeの`moveToDelayed(timestamp, token)`の実機での一致、`croner`と`cron-parser`がEngawaの14のpatternで同じ時刻を返すか、stalled回収時の`attemptsMade`・`stc`の正確な挙動（S5では回収後も `attemptsMade` は1だった。1回の観測のみ）
