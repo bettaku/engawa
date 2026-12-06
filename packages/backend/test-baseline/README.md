@@ -115,7 +115,9 @@ BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure em
 - **Engawa RSS**: `.procs.tsv` のうち `Engawa (master)` と `Engawa (worker)` の RSS の合計（Rust 版では `engawa-backend` 1プロセス）。Rust 版と比べるときはこちらを使う（Node 版の `pnpm run` 起動ラッパー約250MiB は Node 版の配布方法の費用として別に記す。Rust 版にはラッパーが無い）。
 - **DB 実行ms/要求**: `pg_stat_statements` の上位40文の実行時間の合計を成功要求数で割る（下限値）。
 - **cold**: web・db・redis を再起動した直後に、ウォームアップなしで測る。待機時の CPU は計測後の10秒の区間から取る。
-- **疑わしい計測**: web が 1コアに張り付いた秒数の合計が10秒以上、取りこぼしが1%超、失敗が1%超、待機区間（計測の前後）に web が 0.5 コア以上動いていた、のどれか。`summary.md` の中央値からは除く。原因を追うときは、その計測の `.web.log` と `.samples.tsv` を見る。
+- **疑わしい計測**: web が 1コアに張り付いた秒数の合計が10秒以上（Node 版だけ。下の「張り付きの判定」）、取りこぼしが1%超、失敗が1%超、待機区間（計測の前後）に web が 0.5 コア以上動いていた、のどれか。`summary.md` の中央値からは除く。原因を追うときは、その計測の `.web.log` と `.samples.tsv` を見る。
+- **張り付きの判定**（[cpu-pinned.mjs](cpu-pinned.mjs)）: `.samples.tsv` の1秒ごとの web の CPU が 0.95〜1.6 コアだった秒数を `singleCorePinnedSec` に出す。HTTP を1本のイベントループ（master）で受ける Node 版では、この範囲に長くとどまるのは master が使い切られて要求が詰まった印なので、10秒以上で疑わしいとする。Rust 版（`.env` の `target` が `node` 以外。tokio のマルチスレッド）は負荷に応じて上限（`webCpus`）までのコアを使い、1〜1.6 コアは上限の手前で正しく処理している状態でありうるので、`singleCorePinnedSec` は値だけ残して印は付けない。Rust 版で処理が詰まれば、取りこぼし・失敗の印で除かれる。`target` の無い古い結果は Node 版として扱う。
+- **上限に当たった秒**（`cpuLimitSec`）: web・db の1秒ごとの CPU が上限（`.env` の `webCpus`・`dbCpus`）の90%以上だった秒数。印は付けない。Rust 版で取りこぼしが出たとき、CPU の上限で飽和したのか（この値が大きい）、CPU に余裕があるのに詰まったのか（小さい）を分けるのに使う。判定のテストは `node --test packages/backend/test-baseline/cpu-pinned.test.mjs`。
 - **利用者ごとのレート制限**: `i/notifications` は 1人 1回/秒。k6 は認証付きの要求を毎回ランダムな利用者で送り、1人あたり制限の80%を超える到着率では始める前に止まる。
 
 ## 制約
