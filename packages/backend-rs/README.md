@@ -49,6 +49,9 @@ ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 cargo test --test db_redis
 # 障害注入（依存停止・再接続・SIGTERM・接続上限。env未設定の試験はskip）
 ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
 ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 cargo test --test fault_injection
+# 稼働中の依存の停止→再開・遅延注入（tests/chaos/compose.yml の PostgreSQL・Redis・toxiproxy。env未設定ならskip）
+docker compose -p engawa-chaos -f tests/chaos/compose.yml up -d --wait
+ENGAWA_CHAOS_COMPOSE_PROJECT=engawa-chaos cargo test --test dependency_chaos -- --nocapture
 # /api/emojis（Node.js版の契約fixtureを一時テーブルに入れて比べる。実テーブルには触れない）
 ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick cargo test --test emojis
 ```

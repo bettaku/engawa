@@ -1,0 +1,14 @@
+[
+  {
+    "name": "engawa_chaos_db",
+    "listen": "0.0.0.0:15432",
+    "upstream": "db:5432",
+    "enabled": true
+  },
+  {
+    "name": "engawa_chaos_redis",
+    "listen": "0.0.0.0:16379",
+    "upstream": "redis:6379",
+    "enabled": true
+  }
+]

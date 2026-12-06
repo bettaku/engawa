@@ -1,0 +1,45 @@
+# 依存の停止・再開・遅延注入の結合試験（tests/dependency_chaos.rs、c20）で使う依存。
+# 他の作業（packages/backend/test/compose.yml の 54312・56312 など）と同時に動かせるよう、ホストのポートを既定から変えてある。
+#
+#   docker compose -p engawa-chaos -f packages/backend-rs/tests/chaos/compose.yml up -d --wait
+#
+# - db / redis: 試験がプロセスごと docker compose stop / start する（直結のポート 55420・56320）
+# - toxiproxy: db・redis の前に置き、遅延（latency toxic）を注入する（プロキシ経由のポート 55421・56321、API 58474）
+services:
+  db:
+    image: postgres:15
+    ports:
+      - "127.0.0.1:55420:5432"
+    environment:
+      POSTGRES_DB: "test-cherrypick"
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:56320:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+    volumes:
+      - ./toxiproxy.json:/config/toxiproxy.json:ro
+    ports:
+      - "127.0.0.1:58474:8474"
+      - "127.0.0.1:55421:15432"
+      - "127.0.0.1:56321:16379"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
