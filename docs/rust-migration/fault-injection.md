@@ -4,6 +4,8 @@
 
 状態: 初版。自動化した結合試験を `packages/backend-rs/tests/fault_injection.rs` に追加した。2026-11-29 に macOS（Apple Silicon）、Rust 1.100.0、PostgreSQL 15・Redis 7（`packages/backend/test/compose.yml`）で、自動化した10本がすべて通った。手動の項目（#3・#4・#9・#11・#12・#18）は未実行のまま。
 
+2026-12-06 追記（c20）: #3〜#6 のプロセス停止→再開と #9 の遅延注入を `packages/backend-rs/tests/dependency_chaos.rs` で自動化し、CI の `rust-backend` workflow に `chaos` ジョブを足した。macOS（Apple Silicon、Docker Desktop）、Rust 1.100.0、PostgreSQL 15・Redis 7・toxiproxy 2.12.0（`packages/backend-rs/tests/chaos/compose.yml`）で5本すべて通った。あわせて、Redis のコマンドは `HEALTH_CHECK_TIMEOUT`（2s）より先に redis-rs の既定の応答タイムアウト（500ms）で打ち切られることが分かった（#8）。
+
 関連: [移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §7（フェーズ1の進む条件）・§8.2（障害試験）、[ADR-0003](../adr/0003-postgresql-access.md)、[ADR-0005](../adr/0005-redis-client.md)、[ADR-0009](../adr/0009-rust-05-library-selection.md)
 
 ## 1. 対象と前提
@@ -20,13 +22,13 @@
 | --- | --- | --- | --- | --- |
 | 1 | 起動時にDBが到達不能 | `connect_lazy_with`で起動を継続。warnログ `postgresql not reachable at startup`。`/healthz`は503、`/api/ping`は200 | 自動: `binary_deps_down_serves_ping_then_sigterm_exits_clean` | 成功（自動、2026-11-29） |
 | 2 | 起動時にRedisが到達不能 | 同上。`redis not reachable at startup` / `redis probe timed out`（プローブは最大5s） | 自動: 同上 | 成功（自動、2026-11-29） |
-| 3 | 稼働中にDBが停止 | `/healthz`が2s以内に503へ。`db_ok=false`のwarnログ。`/api/ping`は200 | 手動: §4-1。ログ確認は自動テストで一部代替 | 未実行 |
-| 4 | 稼働中にRedisが停止 | `/healthz`が2s以内に503へ。`redis_ok=false`のwarnログ | 手動: §4-1 | 未実行 |
-| 5 | DB停止→再開 | `PgPool`が自動再接続し、`/healthz`が200に戻る | 自動（接続kill相当）: `postgres_pool_recovers_after_terminate_backend`。プロセス停止→再開の往復は手動: §4-1 | 成功（自動、2026-11-29） |
-| 6 | Redis停止→再開 | `ConnectionManager`が自動再接続し、`/healthz`が200に戻る | 自動（CLIENT KILL相当）: `redis_reconnects_after_client_kill`。プロセス停止→再開は手動: §4-1 | 成功（自動、2026-11-29） |
+| 3 | 稼働中にDBが停止 | `/healthz`が2s以内に503へ。`db_ok=false`のwarnログ。`/api/ping`は200 | 自動: `postgres_stop_then_start_recovers_readiness`（`docker compose stop`） | 成功（自動、2026-12-06。停止後の最初の`/healthz`は約2.0sで503、`/api/ping`は約1.4ms） |
+| 4 | 稼働中にRedisが停止 | `/healthz`が2s以内に503へ。`redis_ok=false`のwarnログ | 自動: `redis_stop_then_start_recovers_readiness`（`docker compose stop`） | 成功（自動、2026-12-06。停止後の最初の`/healthz`は約20〜40msで503） |
+| 5 | DB停止→再開 | `PgPool`が自動再接続し、`/healthz`が200に戻る | 自動（接続kill相当）: `postgres_pool_recovers_after_terminate_backend`。プロセス停止→再開の往復も自動: `postgres_stop_then_start_recovers_readiness` | 成功（自動、2026-11-29。停止→再開は2026-12-06、`start`が返ってから約0.8〜1.2sで200） |
+| 6 | Redis停止→再開 | `ConnectionManager`が自動再接続し、`/healthz`が200に戻る | 自動（CLIENT KILL相当）: `redis_reconnects_after_client_kill`。プロセス停止→再開も自動: `redis_stop_then_start_recovers_readiness` | 成功（自動、2026-11-29。停止→再開は2026-12-06、`start`が返ってから約1.5〜9.7sで200。再接続のbackoffで幅がある） |
 | 7 | DBが接続を受けるが応答しない（遅延・ハング） | `acquire_timeout`（10s）ではなく、ヘルスチェック側の`HEALTH_CHECK_TIMEOUT`（2s）で503を返す | 自動: `healthz_503_within_timeout_when_deps_hang`（blackholeリスナー） | 成功（自動、2026-11-29） |
-| 8 | Redisが同上（遅延・ハング） | 同上。`response_timeout`未設定でもヘルスチェック2sで打ち切る | 自動: 同上 | 成功（自動、2026-11-29） |
-| 9 | 依存の遅延（数十〜数百msの追加遅延） | readiness・応答が遅れるが誤判定しない。遅延量と応答の実測を残す | 手動: §4-3（toxiproxy等）。自動化は今後（§6-1） | 未実行 |
+| 8 | Redisが同上（遅延・ハング） | `commandTimeout`未設定では、redis-rs 1.x の`ConnectionManager`の既定の応答タイムアウト（500ms）で先に打ち切られ、約0.5sで503。ハングする相手にはヘルスチェック2sで打ち切る | 自動: 同上 + `redis_latency_above_health_timeout_reports_503_then_recovers`（toxiproxy 3s） | 成功（自動、2026-11-29。遅延3sでは約0.52sで503、2026-12-06） |
+| 9 | 依存の遅延（数十〜数百msの追加遅延） | readiness・応答が遅れるが誤判定しない。打ち切りの期限を超える遅延は503、外すと200 | 自動: `latency_below_health_timeout_keeps_ready`（DB・Redisとも下り300ms）、`postgres_latency_above_health_timeout_reports_503_then_recovers`（DB 3s） | 成功（自動、2026-12-06。300msで`/healthz`は約0.92〜1.37sの200、遅延なしは約30ms。DB 3sで約2.0sの503） |
 | 10 | DBプール上限（`db.extra.max`）に到達 | 上限を超えたacquireは待機し、`acquire_timeout`（10s）で`PoolTimedOut`。解放後は即座に取れる | 自動: `postgres_pool_max_connections_is_enforced` | 成功（自動、2026-11-29） |
 | 11 | PostgreSQLサーバー側の接続上限（`max_connections`）到達 | 新規接続が`FATAL: too many clients`等で失敗。`/healthz`は503、回復で再接続 | 手動: §4-4（サーバーのmax_connectionsを下げて起動） | 未実行 |
 | 12 | Node版+Rust版の同時起動でRedis接続数が上限内 | 両者の接続数の合計がサーバー上限内に収まる（計画§6「合計で管理」） | 手動: §4-4（`CLIENT LIST`/`INFO clients`で計測）。Redis接続数の算出式はフェーズ2で要精緻化 | 未実行 |
@@ -65,6 +67,20 @@ ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 \
   cargo test --locked --test fault_injection      # 全試験
 ```
 
+依存のプロセス停止→再開・遅延注入（`packages/backend-rs/tests/dependency_chaos.rs`、c20）。`tests/chaos/compose.yml` の PostgreSQL・Redis・toxiproxy を使い、`ENGAWA_CHAOS_COMPOSE_PROJECT` を設定したときだけ実行する。CI は `rust-backend` workflow の `chaos` ジョブ。試験どうしは同じ依存を操作するので、ロックで1本ずつ流す。
+
+- `postgres_stop_then_start_recovers_readiness` / `redis_stop_then_start_recovers_readiness` — #3〜#6。`docker compose stop`の直後の`/healthz`が503で1回あたり`2 × HEALTH_CHECK_TIMEOUT + 1s`以内に返る、warnログ`healthz reports not ready`で止めた依存だけが`false`、`/api/ping`は1s未満で200、停止中は503のまま、`docker compose start`の後に60s以内で200へ戻り続けて200、最後にSIGTERMでexit 0。
+- `latency_below_health_timeout_keeps_ready` — #9。DB・Redisとも下り300msの遅延で、`/healthz`は200のまま（遅延が効いて300ms以上かかる）、`healthz reports not ready`が出ない、`/api/ping`は300ms未満。
+- `postgres_latency_above_health_timeout_reports_503_then_recovers` — #7・#9。DBに3sの遅延で、`/healthz`が`HEALTH_CHECK_TIMEOUT`以上・上限以内で503（`db_ok=false`）、遅延を外すと200。
+- `redis_latency_above_health_timeout_reports_503_then_recovers` — #8・#9。Redisに3sの遅延で、redis-rsの既定の応答タイムアウト（500ms）以上・`HEALTH_CHECK_TIMEOUT`未満で503（`redis_ok=false`）、遅延を外すと200。
+
+```sh
+cd packages/backend-rs
+docker compose -p c20 -f tests/chaos/compose.yml up -d --wait   # ホストのポート 55420・55421・56320・56321・58474
+ENGAWA_CHAOS_COMPOSE_PROJECT=c20 cargo test --locked --test dependency_chaos -- --nocapture
+docker compose -p c20 -f tests/chaos/compose.yml down -v
+```
+
 ### 検証で直したこと（2026-11-29）
 
 初回の実行では `cargo test` が終わらなかった。原因は試験側の3点で、直してある。
@@ -78,6 +94,8 @@ ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 \
 `packages/backend/test/compose.yml`のdbtest（PostgreSQL 15、`127.0.0.1:54312`）とredistest（Redis 7、`127.0.0.1:56312`）を使う前提。
 
 ### 4-1. 依存の停止→再開（#3〜#6）
+
+Rust版は `dependency_chaos.rs` で自動化した（§3）。以下はNode版との比較など、手で確かめるときの手順。
 
 ```sh
 docker compose -f packages/backend/test/compose.yml up -d
@@ -101,7 +119,7 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 
 ### 4-3. 遅延の注入（#9）
 
-自動化の費用対効果が低いため現状は手動。toxiproxyを依存の前に挟む、またはテスト内のblackholeリスナー（`healthz_503_within_timeout_when_deps_hang`と同型）で「応答しない」をカバー済み。「遅いが応答する」はtoxiproxyの`latency`で実測する。
+「応答しない」はblackholeリスナー（`healthz_503_within_timeout_when_deps_hang`）、「遅いが応答する」はtoxiproxyの`latency`（`dependency_chaos.rs`、§3）で自動化した。遅延量を変えた実測をするときは、`tests/chaos/compose.yml` を立て、toxiproxyのAPI（`127.0.0.1:58474`）で`latency` toxicを付け外しする。
 
 ### 4-4. サーバー側の接続上限（#11・#12）
 
@@ -138,7 +156,8 @@ SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に N
 
 ### 6-1. 残課題（別カード向け）
 
-- CI上で依存の停止→再開・遅延注入を再現する仕組み（compose制御またはtoxiproxyコンテナ）。現行CIの`services:`はジョブ中に止められないため、専用ジョブかホスト側composeが要る。
+- ~~CI上で依存の停止→再開・遅延注入を再現する仕組み~~ → c20 で `chaos` ジョブとして追加した（§3）。
+- Redisの応答タイムアウト: `commandTimeout`未設定のとき、Rust版は redis-rs 既定の500msでコマンドを打ち切る（ioredis は既定で打ち切らない）。Node版と揃えるか（`response_timeout`を明示的に`None`にする）、500msを仕様とするか、`HEALTH_CHECK_TIMEOUT`に合わせるかは判断待ち。
 - Node版+Rust版のRedis接続数の合計管理の測定式と上限値の確定（計画§6・ADR-0005「接続数」）。
 
 ### 6-2. Node版との差分（判断待ち）
