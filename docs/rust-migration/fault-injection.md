@@ -2,7 +2,7 @@
 
 作成日: 2026-11-29
 
-状態: 初版。自動化した結合試験を `packages/backend-rs/tests/fault_injection.rs` に追加した。2026-11-29 に macOS（Apple Silicon）、Rust 1.100.0、PostgreSQL 15・Redis 7（`packages/backend/test/compose.yml`）で、自動化した10本がすべて通った。手動の項目（#3・#4・#9・#11・#12・#18）は未実行のまま。
+状態: 初版。自動化した結合試験を `packages/backend-rs/tests/fault_injection.rs` に追加した。2026-11-29 に macOS（Apple Silicon）、Rust 1.100.0、PostgreSQL 15・Redis 7（`packages/backend/test/compose.yml`）で、自動化した10本がすべて通った。手動の項目（#3・#4・#9・#11・#12・#18）は未実行のまま。2026-12-06 に #11（PostgreSQL の `max_connections` 到達）を自動化し（`tests/pg_max_connections.rs`、§3-1）、Node版と比べた（§4-4）。
 
 関連: [移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §7（フェーズ1の進む条件）・§8.2（障害試験）、[ADR-0003](../adr/0003-postgresql-access.md)、[ADR-0005](../adr/0005-redis-client.md)、[ADR-0009](../adr/0009-rust-05-library-selection.md)
 
@@ -28,7 +28,7 @@
 | 8 | Redisが同上（遅延・ハング） | 同上。`response_timeout`未設定でもヘルスチェック2sで打ち切る | 自動: 同上 | 成功（自動、2026-11-29） |
 | 9 | 依存の遅延（数十〜数百msの追加遅延） | readiness・応答が遅れるが誤判定しない。遅延量と応答の実測を残す | 手動: §4-3（toxiproxy等）。自動化は今後（§6-1） | 未実行 |
 | 10 | DBプール上限（`db.extra.max`）に到達 | 上限を超えたacquireは待機し、`acquire_timeout`（10s）で`PoolTimedOut`。解放後は即座に取れる | 自動: `postgres_pool_max_connections_is_enforced` | 成功（自動、2026-11-29） |
-| 11 | PostgreSQLサーバー側の接続上限（`max_connections`）到達 | 新規接続が`FATAL: too many clients`等で失敗。`/healthz`は503、回復で再接続 | 手動: §4-4（サーバーのmax_connectionsを下げて起動） | 未実行 |
+| 11 | PostgreSQLサーバー側の接続上限（`max_connections`）到達 | 新規接続が`FATAL: sorry, too many clients already`（53300）で失敗。プールに接続がなければ`/healthz`は2sで503、DBを読む要求は`acquire_timeout`（10s）で500。プールが接続を持っていれば使い回して200。空きが出ればプロセスを再起動せずに戻る | 自動: `tests/pg_max_connections.rs`（専用のPostgreSQLが要る。§3-1）。Node版との比較は §4-4 | 成功（自動、2026-12-06。CIには未組み込み） |
 | 12 | Node版+Rust版の同時起動でRedis接続数が上限内 | 両者の接続数の合計がサーバー上限内に収まる（計画§6「合計で管理」） | 手動: §4-4（`CLIENT LIST`/`INFO clients`で計測）。Redis接続数の算出式はフェーズ2で要精緻化 | 未実行 |
 | 13 | SIGTERM（依存正常、処理中要求あり） | readinessを先に落とす→新規受付停止→in-flight drain→DB close→Redis QUIT→`pidFile`/`socket`削除→期限内に終了 | 自動: `binary_healthz_200_with_live_deps_then_sigterm` + `binary_sigterm_drains_in_flight_then_exits` | 成功（自動、2026-11-29） |
 | 14 | SIGTERM（依存停止中） | 同上。依存のcloseが期限を共有して打ち切られても終了する | 自動: `binary_deps_down_serves_ping_then_sigterm_exits_clean` | 成功（自動、2026-11-29） |
@@ -64,6 +64,43 @@ ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
 ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 \
   cargo test --locked --test fault_injection      # 全試験
 ```
+
+### 3-1. サーバー側の接続上限（#11、`packages/backend-rs/tests/pg_max_connections.rs`）
+
+接続を埋め尽くすので、共有の dbtest ではなく `max_connections=10`・`superuser_reserved_connections=0` の専用の PostgreSQL（`tests/compose.pg-max-connections.yml`）に向ける。`ENGAWA_TEST_PG_LIMITED_URL` と `ENGAWA_TEST_REDIS_URL` の両方があるときだけ実行する。誤って共有の DB を埋めないよう、`max_connections` が 50 を超える DB では失敗させる。
+
+試験は実バイナリを起動し、試験側の接続（`application_name=engawa-maxconn-filler`）で空きを全部埋めてから、次を確かめる。
+
+- 場面A（起動したときから上限に達している。プールは接続を持たない）: `POST /api/ping` は 200。`/healthz` は 503（`HEALTH_CHECK_TIMEOUT` の2sで打ち切る）。`GET /api/emojis` は 500（sqlx は 53300 を接続時の一時的な失敗として扱い、`acquire_timeout` の10sまで再試行してから `PoolTimedOut`）。空きを戻すと、再起動せずに `/healthz` が 200、`/api/emojis` が 200 に戻る。
+- 場面B（動いている間に上限に達する。プールは接続を持っている）: 上限に達しても、既に持っている接続を使い回すので `/healthz`・`/api/emojis` は 200 のまま。その接続をサーバー側で切り（`pg_terminate_backend`）、空いた分を試験側が埋めると、`/healthz` は 503、`/api/emojis` は 500。空きを待っている要求は、空きが出た時点で接続を取って 200 を返す（`acquire_timeout` の枠内の再試行）。
+- ログ: `healthz reports not ready`（`db_ok=false`）の warn が残る。最後に SIGTERM で exit 0。
+
+```sh
+cd packages/backend-rs
+docker compose -f tests/compose.pg-max-connections.yml up -d --wait
+ENGAWA_TEST_PG_LIMITED_URL=postgres://postgres@127.0.0.1:54313/engawa-maxconn \
+ENGAWA_TEST_REDIS_URL=127.0.0.1:56313 \
+  cargo test --locked --test pg_max_connections -- --nocapture
+docker compose -f tests/compose.pg-max-connections.yml down
+```
+
+ほかの compose と同時に動かすときは、`-p` で project 名を、`ENGAWA_PG_LIMITED_PORT`・`ENGAWA_REDIS_LIMITED_PORT` でホストのポートを変える。
+
+実測（2026-12-06、macOS 27.2 arm64・Docker 29.5.2、Rust 1.100.0、PostgreSQL 15.20・Redis 7、`max_connections=10`。`-p c19`、ポート 54919・56919 で実行。3回とも成功し、1回目の `--nocapture` の出力から）:
+
+| 場面 | 要求 | 結果 |
+| --- | --- | --- |
+| A（試験側9本＋管理用1本で満杯） | `POST /api/ping` | 200、2ms |
+| | `GET /healthz` | 503、2.0s |
+| | `GET /api/emojis` | 500、10.0s |
+| | 空きを戻した後の `/healthz` | 0.17s で 200 |
+| | 同 `/api/emojis` | 200、52ms |
+| B（バイナリが接続を2本持ったまま満杯） | `GET /healthz` | 200、15ms |
+| | `GET /api/emojis` | 200、14ms |
+| B（2本を切り、空きを埋め直した後） | `GET /healthz` | 503、2.0s |
+| | `GET /api/emojis` | 500、10.0s |
+| | 解放の2s前から待っていた `/api/emojis` | 200、2.9s |
+| | 解放後の `/healthz` | 45ms で 200 |
 
 ### 検証で直したこと（2026-11-29）
 
@@ -105,10 +142,25 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 
 ### 4-4. サーバー側の接続上限（#11・#12）
 
-- PostgreSQL: `postgres -c max_connections=<小さい値>`で起動し直すか、`ALTER SYSTEM`＋再起動。上限到達時に`/healthz`が503、再接続で回復すること。
+- PostgreSQL（#11）: Rust版は §3-1 の自動試験で確かめる。Node版は自動化しておらず、次の手順で一度測った。
+  1. `packages/backend/test-baseline` の web イメージ（Node版）を、`max_connections=30`・`superuser_reserved_connections=0` の `postgres:15-alpine` と Redis に向けて、別の compose project で起動する（設定の `db.extra.application_name` を `engawa-node` にして、Node版の接続を見分ける）。Node版はマイグレーションと primary・worker の起動に接続を使うので、Rust版の試験の 10 より大きくした。
+  2. `/healthz` が 200 になったら、ホストから `pg`（`packages/backend` の依存）で接続を開き続けて空きを全部埋め、`/healthz`・`POST /api/ping`・`GET /api/emojis` を測る。埋めたまま 5s・15s 待って測り直す（pg-pool の `idleTimeoutMillis` の既定は 10s）。
+  3. `pg_terminate_backend` で `application_name='engawa-node'` の接続を切り、空いた分を埋め直して測る。`GET /api/emojis` を1本投げた2s後に全部を解放し、その要求と解放後の応答を測る。
+
+  実測（2026-12-06、macOS 27.2 arm64・colima の Docker 29.5.2、`engawa-baseline:9695934b3e`、`NODE_ENV=production`、`clusterLimit: 1`（primary + worker 1）、PostgreSQL 15-alpine、1回）:
+
+  | 場面 | 結果 |
+  | --- | --- |
+  | 埋める前 | Node版の接続 2本（idle）。3つとも 200 |
+  | 満杯（試験側 26本） | Node版の接続を使い回して、3つとも 200（直後・5s後・15s後）。15s後にはNode版の接続が 3本から1本に減っていた（pg-pool の idle 切断）が、残りの1本で通った |
+  | Node版の接続を切って埋め直した後 | `/healthz` 503（0.19s）、`/api/ping` 200、`/api/emojis` 500 `INTERNAL_ERROR`（0.31s） |
+  | 解放の2s前に投げた `/api/emojis` | 500、94ms（空きを待たずに失敗した） |
+  | 解放後 | 0.3s 以内に3つとも 200（再起動なし） |
+
+- **Rust版との違い**: 上限で断られたとき、Node版（pg-pool）は再試行せずに直ちに失敗する。Rust版（sqlx）は 53300 を一時的な失敗として `acquire_timeout`（10s）まで再試行する。そのため `/healthz` の 503 は Node版が約0.2s、Rust版が2s（`HEALTH_CHECK_TIMEOUT`）。DBを読む要求は Node版が直ちに 500、Rust版は最大10s待ってから 500 で、待っている間に空きが出れば 200 を返す。上限に近い状態が続くと、Rust版は要求を最大10s抱えるので、同時に処理中の要求が増える。どちらも、既に持っている接続を使い回せる間は影響を受けず、空きが出ればプロセスを再起動せずに戻る。Node版の pg-pool は idle の接続を 10s で手放すので、上限に達した状態では、アイドルな時間の後に影響を受けやすい（Rust版の sqlx は `idle_timeout` の既定 10分）。
 - Redis: `CONFIG SET maxclients <小さい値>`。`CLIENT LIST`/`INFO clients`でNode版+Rust版の合計接続数を数える（#12。Rust側は現状1接続＋再接続中の増分）。
 
-## 5. Node版との比較（コード確認、実測は未実行）
+## 5. Node版との比較（コード確認。#11 は §4-4 で実測、ほかは未実行）
 
 | 項目 | Node版（現行） | Rust版 |
 | --- | --- | --- |
@@ -119,6 +171,7 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 | `pidFile` | 起動時に書くが**終了時に消さない**（`unlink`なし。master.ts:76） | `PidFileGuard`で正常終了・初期化失敗のどちらでも削除 |
 | Unix `socket` | 起動時に古いsocketを`unlinkSync`（ServerService.ts:269） | 起動時削除＋終了時削除＋`chmodSocket` |
 | クラスタ | primaryはSIGTERMでworker再spawnを止めるだけ。workerは各々がshutdown hooks→warning→exit | シングルプロセス（`CP_DISABLE_CLUSTERING`no-op） |
+| PostgreSQLの`max_connections`到達（#11） | 接続の確立が53300で断られると直ちに失敗（`/healthz` 503は約0.2s、DBを読む要求は直ちに500）。idleの接続は10sで手放す（pg-poolの既定）。実測は§4-4 | 53300を`acquire_timeout`（10s）まで再試行。`/healthz`は2sで503、DBを読む要求は最大10s待って500か、空きが出れば200（§3-1） |
 | 停止中の`/api/ping`相当 | pingはDB/Redisに触れないので応答する（要実測） | 200を確認（自動テスト） |
 
 SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に Node版で実測した（[request-splitting.md](request-splitting.md) §5「Node版の停止・再起動を伴うときの注意」）。表のとおり readiness を先に落とす順序はなく、drain の期限もなかった。
@@ -131,7 +184,7 @@ SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に N
 | --- | --- |
 | 依存停止・再接続を検証 | **一部済み・残り未実行**。再接続は`pg_terminate_backend`/`CLIENT KILL`で自動化済み（CIで実行）。ADR-0009のPoCで「停止→再開→200」は実機確認済み。プロセス停止→再開の往復・ログ・Node比較の実測は§4-1の手動実施待ち |
 | SIGTERMを検証 | **自動化済み・実行結果はCI待ち**。readiness先行→受付停止→drain→期限→後始末の一連を結合試験で固定 |
-| 接続上限を検証 | **一部済み・残り未実行**。プール上限は自動化済み。サーバー側上限（#11）とNode+Rust合計（#12）は手動実施待ち |
+| 接続上限を検証 | **一部済み・残り未実行**。プール上限（#10）とサーバー側上限（#11、2026-12-06）は自動化済み。#11 はCIに未組み込みで、専用のPostgreSQLを立ててローカルで流す。Node+Rust合計（#12）は手動実施待ち |
 | 無変更の旧版へ戻せる | **成立**。Rust版は未配備で、Node版は無変更のまま動く。Rustプロセスを起動しない/止めるだけで旧版のみの状態に戻る |
 
 **判定**: 自動試験がCIで合格し、§4-1・§4-4の手動実測が記録されれば、フェーズ1の進む条件は満たせる見込み。執筆時点では「未実行」が残るため**条件は未確定**。特に #9（遅延）と #12（接続数の合計管理）は実測手段の確立が別作業になる（§6-1）。
