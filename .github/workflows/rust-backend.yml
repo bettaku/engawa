@@ -202,6 +202,45 @@ jobs:
           path: contract-actual-rust
           if-no-files-found: ignore
 
+  # c20: 稼働中の依存（PostgreSQL・Redis）の停止→再開と遅延注入（toxiproxy）を、実バイナリに対して確かめる。
+  # services: はジョブの途中で止められないので、依存は tests/chaos/compose.yml で立て、試験が
+  # docker compose stop / start と toxiproxy の API で操作する（docs/rust-migration/fault-injection.md #3〜#9）。
+  chaos:
+    name: chaos (Rust backend)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    env:
+      ENGAWA_CHAOS_COMPOSE_PROJECT: engawa-chaos
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (branch)
+        with:
+          toolchain: "1.100.0"
+      - name: Cache
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: ${{ env.WORKDIR }}
+      - name: Start dependencies (PostgreSQL, Redis, toxiproxy)
+        working-directory: ${{ env.WORKDIR }}
+        run: docker compose -p "$ENGAWA_CHAOS_COMPOSE_PROJECT" -f tests/chaos/compose.yml up -d --wait
+      - name: Build tests
+        working-directory: ${{ env.WORKDIR }}
+        run: cargo test --locked --test dependency_chaos --no-run
+      - name: Run dependency stop/start and latency tests
+        working-directory: ${{ env.WORKDIR }}
+        run: cargo test --locked --test dependency_chaos -- --nocapture
+      - name: Show dependency logs
+        if: ${{ failure() }}
+        working-directory: ${{ env.WORKDIR }}
+        run: docker compose -p "$ENGAWA_CHAOS_COMPOSE_PROJECT" -f tests/chaos/compose.yml logs --no-color --tail 200
+      - name: Stop dependencies
+        if: ${{ always() }}
+        working-directory: ${{ env.WORKDIR }}
+        run: docker compose -p "$ENGAWA_CHAOS_COMPOSE_PROJECT" -f tests/chaos/compose.yml down -v -t 5
+
   cargo-deny:
     name: cargo deny
     needs: detect-changes
