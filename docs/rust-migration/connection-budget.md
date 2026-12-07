@@ -8,8 +8,8 @@
 
 ## 1. 結論
 
-- **PostgreSQL**: 接続数の上限は「プロセス数 × `db.extra.max`」で決まる。Node 版も Rust 版も既定は 10。Node 版はプロセスごとに別のプールを持ち、既定の起動（クラスタ有効）では **1 + `clusterLimit`** プロセスになる。
-- **Redis**: Node 版は 1 プロセスあたり **9 本（API の処理）または 18 本（ジョブの処理）**、Rust 版は **1 本**。負荷では増えない（実測）。Redis の `maxclients`（既定 10000）に届くことはまずないが、マネージド Redis の上限が小さいときは数える。
+- **PostgreSQL**: 接続数の上限は「プール数 × `db.extra.max`」で決まる。Node 版も Rust 版も既定は 10。Node 版は Nest のアプリ（`server()`・`jobQueue()`）ごとに別のプールを持ち、既定の起動（クラスタ有効）では **1 + min(`clusterLimit`, CPU 数)** 個になる（`disableClustering` では 1 プロセスに 2 個。§2.1）。Rust 版はプロセスに 1 個。
+- **Redis**: Node 版は Nest のアプリ 1 つあたり **9 本（`server()`）または 18 本（`jobQueue()`）**、Rust 版は **1 本**。負荷では増えない（実測）。Redis の `maxclients`（既定 10000）に届くことはまずないが、マネージド Redis の上限が小さいときは数える。
 - **アイドル時の振る舞いが違う**: Node 版（node-postgres）は使っていない接続を 10 秒で閉じる。Rust 版（SQLx）は 10 分以上アイドルの接続を **10 分ごとの掃除**で閉じるので、負荷の後 **10〜20 分**は `db.extra.max` 本を持ち続ける（§3.3）。合計の見積もりはアイドル時の値でなく、**両方が上限まで使った値**で行う。
 - 同じ設定ファイルを両方に読ませると、`db.extra.max` は**両方に同じ値**で効く。Rust 版だけ小さくしたいときは、Rust 版に別の設定ファイル（`CHERRYPICK_CONFIG_YML`）を渡す。
 
@@ -153,7 +153,7 @@ Node 版は 10 秒で閉じるので、負荷の後の数を比べると Rust �
 
 ## 5. 再現の手順
 
-`packages/backend/test-baseline` で、Node 版のイメージ（`./run.sh build`）と small のスナップショットがある前提。他の検証と並べて動かすときは、project 名とホストのポートを変える。
+`packages/backend/test-baseline` で、Node 版のイメージ（`./run.sh build`）と small のスナップショットがある前提。他の検証と並べて動かすときは、project 名とホストのポートを変える。`run.sh` は `.env` を読んで環境変数を上書きするので、`.env`（`env.example` のコピー）があるときは、その `BASELINE_WEB_PORT`・`SPLIT_RUST_PORT`・`SPLIT_EDGE_PORT` も下の値にそろえる（`.env` がなければ下の `export` だけでよい）。
 
 ```sh
 cd packages/backend/test-baseline
@@ -173,6 +173,10 @@ docker inspect -f '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}}{{
 # 負荷（Node 版と Rust 版を同時に）
 docker compose -f compose.yml -f compose.split.yml run --rm --no-deps -e SCENARIO=mix -e RATE=20 -e DURATION=60s -e WARMUP=0s -e RUN_NAME=c21-node k6 run --quiet /scripts/baseline.js &
 docker compose -f compose.yml -f compose.split.yml run --rm --no-deps -e SCENARIO=emojis_anon -e RATE=200 -e DURATION=60s -e WARMUP=0s -e TARGET=http://rust:3001 -e RUN_NAME=c21-rust k6 run --quiet /scripts/baseline.js &
+
+# 負荷中に、上の PostgreSQL・Redis の数え方を数秒おきに繰り返して最大を取る
+wait                                         # 両方の負荷が終わるまで待つ
+# 負荷の後の数（Rust 版は 10〜20 分残る。§3.3）も数えてから片付ける
 
 ./run.sh down                                # 片付け（project c21 のボリュームも消える）
 ```
