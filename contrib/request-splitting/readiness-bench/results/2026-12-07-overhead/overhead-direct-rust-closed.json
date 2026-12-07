@@ -1,0 +1,1 @@
+{"target": "http://rustnet:3001/api/ping", "mode": "closed", "rate": null, "vus": 32, "reqs": 950724, "rps": 47535, "failed": 0, "ms": {"med": 0.473, "p(90)": 1.253, "p(95)": 1.807, "p(99)": 3.566, "max": 98.484, "avg": 0.652, "min": 0.021}, "healthz_queries": 0}

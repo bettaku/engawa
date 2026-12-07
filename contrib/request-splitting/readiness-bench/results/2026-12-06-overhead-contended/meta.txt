@@ -1,0 +1,7 @@
+date: 2026-12-06T17:05:24Z (overhead start; heavy CPU contention from other sessions)
+git: feb306c151
+host: Darwin arm64 Apple M2
+docker: 29.5.2 ncpu=4 mem=8308355072
+rust_image: sha256:04bba3df19ecec76a97706200acacec4a9f5cb26913cdb4842db720378c4f16b 2026-12-04T20:51:21.175935927+02:00
+nginx: nginx version: nginx/1.29.8
+rate=200 vus=32 duration=20s probe_rate=50

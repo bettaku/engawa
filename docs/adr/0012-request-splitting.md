@@ -41,7 +41,7 @@
 **既存nginxで経路単位に振り分ける。** 設定例は `contrib/request-splitting/`（本番向け断片: `nginx-http.conf`/`nginx-server.conf`/`proxy-common.conf`/`routes.d/`・検証用一式: `demo/`）。
 
 - upstream: `engawa_node`（既定・全経路）と `engawa_split`（Rust版 `max_fails=1 fail_timeout=10s` 優先 + Node版 `backup`）。`proxy_next_upstream error timeout`。送信済み要求は再送しない（`non_idempotent` なし。§9）。
-- **readiness ゲート（能動的）**: 振り分け経路は `auth_request` で転送前に Rust版の `/healthz` を照会する。200以外（依存障害の503、照会先への接続不可を含む）なら `error_page 500 = @engawa_node` で Node版へ回す。「503だが応答はする」状態も検出できる。照会は `proxy_cache`（`engawa_ready`）で最大1秒に1回、`proxy_cache_use_stale` で照会先が応答しないときは最後の結果を使う。
+- **readiness ゲート（能動的）**: 振り分け経路は `auth_request` で転送前に Rust版の `/healthz` を照会する。200以外（依存障害の503、照会先への接続不可を含む）なら `error_page 500 = @engawa_node` で Node版へ回す。「503だが応答はする」状態も検出できる。照会は `proxy_cache`（`engawa_ready`）で1秒キャッシュし、`proxy_cache_use_stale` で照会先が応答しないときは最後の結果を使う（この組み合わせの費用と切り替わりの時間の実測は手順書 §4.1、見直しは要判断#6）。
 - 経路の有効・無効: `routes.d/` に経路定義、`routes-enabled/` に `include` ファイル。server ブロックは `routes-enabled/*.conf` を読む。切替はファイルの差し替え + `nginx -t` + `nginx -s reload`。空にすれば導入前と同じ。
 - どちらが応答したか: `map $upstream_addr $engawa_impl`（末尾のポートで判定）→ 応答ヘッダー `X-Engawa-Impl`。振り分け経路だけ `engawa_split` 形式のアクセスログ（`impl=`/`upstream=`/`us=`/`urt=`/`rid=`。クエリ文字列は記録しない）。`X-Request-Id` を upstream へ送り、Rust版の `trace_id` と対応づける。
 - 認証情報のある要求をNode版へ逃がす匿名GET限定の振り分け（RUST-07）は、`if` + named location で経路ファイルに足す（runbook §9）。
@@ -53,6 +53,7 @@
 - Host・`X-Forwarded-*`・`trustProxy`・署名対象パスが現行 `location /` と同じ扱いになること（§9の維持条件）。
 - WebSocket等の長い接続は、現行どおり `location /` が担当し、切り替えの対象にしない。
 - readiness ゲートの費用（`/healthz` は `SELECT 1`+`PING` を1秒に1回まで）と、POST経路での `error_page` 内部リダイレクトの挙動。
+  - **実測（2026-12-06〜07、orch c15）**: 手順書 §4.1。キャッシュがあれば上乗せは p50 で 0.1〜0.2ms、処理量はゲートなしの約3/4。ただし現行の設定では (1) 期限切れの照会に `proxy_cache_lock` が効かず、同時に来た要求が一斉に `/healthz` を照会する（「1秒に1回まで」にならない）、(2) `use_stale error timeout` のため Rust版の停止から戻るときに upstream の `fail_timeout` の分（約6.5秒）遅れる、(3) 照会の timeout が既定の60秒で、応答しないプロセスでは要求が止まる。`proxy_cache_use_stale updating` だけにして照会の timeout を短くする設定（`1x`）で3点とも改善した。採否は要判断#6。
 
 ## 影響
 
@@ -70,6 +71,7 @@
 | 3 | `routes-enabled` 等の本番配置先 | `/etc/nginx/engawa/` 推奨。nginxコンテナへどう配置するかは本番の運用方法に合わせる | 同 | 未決 | — |
 | 4 | 実装別メトリクスの作り方 | (a) 振り分けログの集計 (b) 専用exporter/VTS等 | (a)。フェーズ1はログ集計で足りる。メトリクス基盤が決まれば載せ替え | 未決 | — |
 | 5 | upstream keepalive・`location /` を `engawa_node` 経由にするか | (a) 現行 `proxy_pass http://127.0.0.1:3000` のまま (b) upstream経由に揃える | (b)。実装判定のmapとkeepaliveが揃うが、現行動作を変えたくなければ(a)でも動く | 未決 | — |
+| 6 | readiness 照会（`/_engawa_ready_rust`）のキャッシュと timeout | (a) 現行（`proxy_cache_valid 200 503 1s`、`use_stale error timeout`、timeout は既定60秒）(b) `use_stale updating` だけ + `proxy_connect_timeout 1s`・`proxy_read_timeout 3s`（秒数は1秒のまま）(c) 現行に `updating` と `proxy_cache_background_update on`（と短い timeout）を足す (d) キャッシュなし | (b)。実測（手順書 §4.1）で一斉照会をなくし、停止からの復帰を約6.5秒→0秒、応答しないプロセスでも1〜2秒で Node版へ移った。(c) は `engawa-ready.log` に照会が残らなくなる。(d) は処理量が約4割に落ちる | 未決 | — |
 
 ## 出典
 
