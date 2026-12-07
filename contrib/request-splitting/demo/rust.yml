@@ -12,6 +12,12 @@ db:
   db: engawa
   user: engawa
   pass: engawa
+  # Rust版のプール上限（既定10）。Node版との合計を PostgreSQL の max_connections に
+  # 収めるため、Node版と別のファイルにして小さくできる。SQLx はアイドル接続を
+  # 10〜20分閉じないので、負荷の後しばらくこの本数を持ち続ける。
+  # docs/rust-migration/connection-budget.md
+  #extra:
+  #  max: 4
 
 redis:
   host: redis

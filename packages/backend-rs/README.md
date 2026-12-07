@@ -8,7 +8,7 @@ CherryPick / EngawaバックエンドのRust実装。**RUST-05基盤**（[`docs/
 
 - **最小サーバー**: `POST /api/ping` → `{"pong": <epoch ms>}`（`GET`→405）、`GET /healthz` readiness、未知の`/api/*`→404 `UNKNOWN_API_ENDPOINT`。`{ error: { message, code, id, kind } }`、CORS `*`、`Cache-Control`、`x-request-id`、Axum + Tower。
 - **`GET /api/emojis`（RUST-06）**: ローカルの絵文字一覧（`emojis.ts` + `packSimple`互換）。**認証情報のないGETだけ**を処理し、`Cache-Control: public, max-age=3600`を付ける。token付き（空でない`Authorization`・クエリの`i`）とGET以外は 501 `NOT_HANDLED_BY_RUST`（入口のnginxがNode.js版へ回す前提。`contrib/request-splitting/anon-gate.conf`）。
-- **DB接続**: PostgreSQL（SQLx `PgPool`、`max_connections`明示、`statement_timeout`、TLS rustls/aws-lc-rs）。**DDL/マイグレーションはしない**（TypeORMが唯一の管理元）。readiness `SELECT 1`。依存停止でも起動し、自動再接続。
+- **DB接続**: PostgreSQL（SQLx `PgPool`、`max_connections`明示、`statement_timeout`、TLS rustls/aws-lc-rs）。**DDL/マイグレーションはしない**（TypeORMが唯一の管理元）。readiness `SELECT 1`。依存停止でも起動し、自動再接続。Node.js版との接続数の合計は [connection-budget.md](../../docs/rust-migration/connection-budget.md)。
 - **Redis接続**: redis-rs `ConnectionManager`（自動再接続）。5つの接続設定を**読む**が、**`redis`（キャッシュ・汎用）のみ接続**。`keyPrefix`（`keyPrefix ?? `${prefix ?? <instance-host>}:``）はadapterが付ける。`redisForJobQueue`（BullMQ）には**接続しない**。Sentinel/Clusterは未検証→検出。readiness `PING`。
 - **設定**: 既存の`CHERRYPICK_CONFIG_YML`、`.config/`、`config.schema.json`、`CHERRYPICK_CONFIG_VALIDATION`（warn/error/off）、`CP_*`、`CHERRYPICK_URL`/`PORT`/`DATABASE_*`。**未対応設定を黙って無視しない**（`unsupported_keys` + 警告）。`CP_ONLY_QUEUE`は**起動を止める**。`CP_ONLY_SERVER`/`CP_DISABLE_CLUSTERING`/`CP_NO_DAEMONS`/`CP_NO_JOB_SCHEDULERS`は受け付けno-op。`CP_QUIET`/`CP_VERBOSE`/`CP_WITH_LOG_TIME`。`pidFile`。Unix `socket` + `chmodSocket`。
 - **構造化ログ**: `tracing` + JSON。`trace_id`（`x-request-id`）。機密を出さない。

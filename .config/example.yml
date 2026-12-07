@@ -136,6 +136,11 @@ db:
   # Extra Connection options
   #extra:
   #  ssl: true
+  #  # Max connections per pool (default: 10). Each Node.js process has its own pool
+  #  # (default boot: 1 + clusterLimit processes), and the Rust backend (packages/backend-rs)
+  #  # reading this file uses the same value. Keep the total under PostgreSQL's max_connections.
+  #  # See docs/rust-migration/connection-budget.md
+  #  max: 10
 
 dbReplications: false
 
@@ -287,6 +292,8 @@ id: 'aidx'
 #disableHsts: true
 
 # Number of worker processes
+# Each process opens its own DB pool (db.extra.max) and Redis connections
+# (9 for the API, 18 for the job queue). See docs/rust-migration/connection-budget.md
 #clusterLimit: 1
 
 # Job concurrency per worker
