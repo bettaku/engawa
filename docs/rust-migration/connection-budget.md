@@ -161,24 +161,45 @@ export COMPOSE_PROJECT_NAME=c21 BASELINE_WEB_PORT=61921 SPLIT_RUST_PORT=61922 SP
 ./run.sh restore small                       # db・redis・web（Node 版）
 docker compose -f compose.yml -f compose.split.yml up -d --build rust edge
 
-# PostgreSQL（接続元の IP ごと）
-docker exec c21-db-1 psql -U engawa -d engawa -c \
-  "select host(client_addr), application_name, state, count(*) from pg_stat_activity
-   where backend_type = 'client backend' and pid <> pg_backend_pid() group by 1, 2, 3 order by 1"
-# Redis（接続元の IP ごと）
-docker exec c21-redis-1 redis-cli client list | awk '{print $2}' | cut -d= -f2 | cut -d: -f1 | sort | uniq -c
-# コンテナの IP
+# コンテナの IP（下の数の接続元を読むため）
 docker inspect -f '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' c21-web-1 c21-rust-1
 
-# 負荷（Node 版と Rust 版を同時に）
+# 接続数を数える関数。PostgreSQL・Redis とも接続元の IP ごと
+count_conns() {
+  date -u +%T
+  docker exec c21-db-1 psql -U engawa -d engawa -Atc \
+    "select host(client_addr), application_name, state, count(*) from pg_stat_activity
+     where backend_type = 'client backend' and pid <> pg_backend_pid() group by 1, 2, 3 order by 1"
+  docker exec c21-redis-1 redis-cli client list | awk '{print $2}' | cut -d= -f2 | cut -d: -f1 | sort | uniq -c
+}
+count_conns                                  # アイドル時
+```
+
+負荷（Node 版と Rust 版を同時に 60 秒）をかけ、その間 2 秒おきに数える。両方の負荷が終わったら数えるのをやめる。
+
+```sh
 docker compose -f compose.yml -f compose.split.yml run --rm --no-deps -e SCENARIO=mix -e RATE=20 -e DURATION=60s -e WARMUP=0s -e RUN_NAME=c21-node k6 run --quiet /scripts/baseline.js &
+node_load=$!
 docker compose -f compose.yml -f compose.split.yml run --rm --no-deps -e SCENARIO=emojis_anon -e RATE=200 -e DURATION=60s -e WARMUP=0s -e TARGET=http://rust:3001 -e RUN_NAME=c21-rust k6 run --quiet /scripts/baseline.js &
+rust_load=$!
+while kill -0 $node_load 2>/dev/null || kill -0 $rust_load 2>/dev/null; do
+  count_conns >> c21-during-load.txt
+  sleep 2
+done
+wait $node_load $rust_load                   # k6 の終了コードを受け取る
+```
 
-# 負荷中に、上の PostgreSQL・Redis の数え方を数秒おきに繰り返して最大を取る
-wait                                         # 両方の負荷が終わるまで待つ
-# 負荷の後の数（Rust 版は 10〜20 分残る。§3.3）も数えてから片付ける
+負荷の後の数を数える。Rust 版は 10〜20 分残る（§3.3）ので、直後と 21 分後に数える。
 
-./run.sh down                                # 片付け（project c21 のボリュームも消える）
+```sh
+count_conns                                  # 直後
+sleep 1260; count_conns                      # 21 分後
+```
+
+数え終わってから片付ける。
+
+```sh
+./run.sh down                                # project c21 のコンテナとボリュームを消す
 ```
 
 `compose.split.yml` の Rust 版のイメージ名（`engawa-backend-split:local`）は project 名で変わらないので、他の検証と同時にビルドするときは上書きファイルでタグを変える。設定（`clusterLimit`・`db.extra.max`）を変えるときは、`results/` などホームの下に設定ファイルを置いてマウントを差し替える（colima は既定で `/tmp` を VM に見せない）。
