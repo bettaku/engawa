@@ -2,3 +2,6 @@ executions.jsonl
 results.json
 *.sock
 Cargo.lock
+interop-results.json
+rpc-bench-results.json
+pnpm-lock.yaml
