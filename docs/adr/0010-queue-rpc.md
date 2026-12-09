@@ -2,6 +2,7 @@
 
 - 状態: 提案
 - 作成日: 2026-11-29
+- 更新: 2026-12-06（c17: 3つの版のLuaスクリプトの差分）、2026-12-09（c18: `bullmq-official`とNode 5.61.0の相互運用の実機確認、並列128での内部RPCの往復の費用）
 - 関連: [移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §5.1・§5.3・§9・§12（RUST-08）、[ADR-0005](0005-redis-client.md)、[ADR-0006](0006-job-queue.md)、[ADR-0009](0009-rust-05-library-selection.md)、PoC [packages/backend-rs/poc-queue](../../packages/backend-rs/poc-queue/README.md)
 
 ## 背景
@@ -23,7 +24,7 @@ npmの最新は6.x系（ADR-0006時点で6.7.6）。公式のv6リリース説�
 
 PoCは`packages/backend-rs/poc-queue`に作成した（Node.js製のBullMQ Workerが、Unix socket上のHTTP/JSONでRust製のジョブ処理を呼ぶ構成。シナリオS1〜S5は同ディレクトリのREADME）。
 
-S1〜S5 は 2026-11-29 に実行した（結果は「PoCの実測」）。以降の「資料で確認したこと」は公式資料と現行コードの確認に基づく。
+S1〜S5 は 2026-11-29 に実行した（結果は「PoCの実測」）。2026-12-09 に、Rust側の完了待ちをポーリングから通知に直して S1〜S5 を流し直した（同じ節の追記）。並列128での往復の費用と、`bullmq-official`との相互運用の実機確認は 2026-12-09 に行った（「並列128での往復の費用」「相互運用の実機確認」）。以降の「資料で確認したこと」は公式資料と現行コードの確認に基づく。
 
 ## 成立条件の検証（ADR-0006「採用前に検証すること」の前半5項目）
 
@@ -99,7 +100,7 @@ PoCの実測: S5（SIGKILL の約6秒後に別の worker が stalled として�
 - Nodeのconcurrency×同時RPC数が、Rust側の受入上限を超えないこと。Rust側に処理件数上限（セマフォ）と、超過時の再試行可能な失敗（429等→`retry`相当）を置く。
 - RPC往復コストはS1で実測して、移すジョブ種別をRUST-02の計測と突き合わせて選ぶ。
 
-PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測定。
+PoCの実測: S1（1件・1回で上乗せ約32ms。大半はPoCの完了待ちのポーリングで、直したあとは14ms）。並列128では、RPC 1回の往復が p50 2.8〜3.4ms・p99 5.1〜9.9ms、処理時間の上乗せは平均で約1.4〜2.1ms（work 0ms）・約1.4〜3.8ms（work 50ms）。スループットは並列128・work 0msで毎秒約1.3万〜1.6万件（「並列128での往復の費用」）。
 
 ### 6. outboxの中継
 
@@ -124,6 +125,41 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 - 冪等性は BullMQ では得られず、operation ID の照合が必須（S2a と S2b の差）。
 - 往復の上乗せ（S1、約32ms）は 1件・1回の値で、deliver 級の同時実行（128）での値ではない。採否の判断には、並列での計測が別に要る。
 
+追記（2026-12-09、c18）: PoC の rust-worker は、処理の完了を 50ms ごとのポーリングで待っていた（`wait_until_done`）。そのため、往復のたびに 0〜50ms の待ちが乗っていた。S1 の約32ms の大半は、この待ちと考えられる。完了を通知（`tokio::sync::Notify`）で待ち、取りこぼしに備えて 50ms ごとにも状態を見る形に直した。同じ環境で S1〜S5 を流し直すと、すべて OK だった。
+
+| ID | 2026-12-09 の実測 |
+| --- | --- |
+| S1 | 処理時間 514ms（work 500ms）。上乗せ 14ms（1件目なので、接続の確立を含む） |
+| S2a・S2b | executions=3 で failed、executions=1 で `alreadyDone`。前回と同じ |
+| S3 | stalled 0回。前回と同じ |
+| S4 | `close()` は 6016ms 待って返った。前回と同じ |
+| S5 | SIGKILL の約6.0秒後に回収し、attach して completed。executions=1。前回と同じ |
+
+## 並列128での往復の費用（c18、2026-12-09）
+
+deliver と同じ並列128で、同じジョブを2通りで処理して比べた。local は Node の processor 内で `setTimeout(workMs)` を待つだけ。rpc は Unix socket 上の HTTP/JSON で rust-worker に同じ時間の処理を頼む。差を RPC の上乗せとみなす。手順は `packages/backend-rs/poc-queue/node/rpc-bench.mjs`。
+
+環境: macOS（Darwin 27.2.0、Apple M2、8コア）、Node.js 26.12.1、`bullmq` 5.61.0、Redis 7（`redistest`）、rust-worker は `--release`、`POC_QUIET=1`（要求ごとのログと `executions.jsonl` への記録を止める）。同じマシンで RUST-02 の計測環境（`engawa-baseline-*`）も動いていて、開始時の load average は 9.67 だった。ほかの負荷の影響を受けた値として読む。
+
+条件: 1回あたり 3000件を `addBulk` で先に入れ、`concurrency` 128 の worker を起動して全件が終わるまでを測った（`removeOnComplete: true`）。各条件5回。local と rpc は交互に流した。暖機の1回（500件）は数えていない。時間は processor の中で `performance.now()` で測った。
+
+| 条件 | 回数 | スループット（件/秒） | 処理時間 p50（ms） | p95 | p99 | RPC 1回の往復 p50 / p99（ms） |
+| --- | --- | --- | --- | --- | --- | --- |
+| rpc、並列1、work 0ms（300件） | 5 | 274〜430 | 1.25〜1.50 | 1.43〜2.19 | 1.81〜4.06 | 1.25〜1.50 / 1.81〜4.06 |
+| local、並列128、work 0ms | 5 | 14,066〜20,367 | 1.44〜1.51 | 2.34〜2.67 | 2.79〜4.93 | — |
+| rpc、並列128、work 0ms | 5 | 12,871〜15,784 | 2.81〜3.40 | 4.47〜6.04 | 5.12〜9.86 | 2.81〜3.40 / 5.12〜9.86 |
+| local、並列128、work 50ms | 5 | 1,926〜2,151 | 51.06〜51.66 | 54.53〜61.60 | 62.73〜95.23 | — |
+| rpc、並列128、work 50ms | 5 | 1,845〜2,047 | 53.33〜55.10 | 60.23〜64.56 | 61.95〜77.34 | 53.33〜55.10 / 61.95〜77.34 |
+
+同じ回の local と rpc の差（処理時間の平均）: work 0ms で 1.41〜2.05ms、work 50ms で 1.37〜3.84ms。失敗は全条件で0件。
+
+読み取れること:
+
+- 並列128でも、RPC 1回の上乗せは平均 1.4〜3.8ms（p99 でも 10ms 未満）。2026-11-29 の S1 の約32ms は、PoC のポーリングの待ちによるもので、RPC の費用ではなかった。
+- work 50ms では、スループットの差（1,845〜2,047件/秒 と 1,926〜2,151件/秒）は回ごとのぶれと同じくらいだった。処理に数十ms以上かかるジョブでは、往復の費用は効かない。
+- work 0ms の並列128では、rpc のスループットは同じ回の local の約64〜112% だった。処理のほとんどない、短いジョブほど RPC の比率が上がる。それでも毎秒1万件を超えた。本番の deliver の件数（RUST-02 の本番ログは HTTP の要求だけで、ジョブの件数は数えていない）とは、まだ突き合わせていない。
+- 測っていないもの: 「毎秒128件で投入し続けたときの投入から完了までの遅れ」、本番のマシン（Linux）での値、rust-worker を Docker のコンテナに入れたときの値、socket のファイル権限を本番と同じにしたときの値、RPC の接続数（Node の `http.globalAgent` の keepAlive をそのまま使った）。
+
 ## 将来: Rustがキューを直接扱う場合（`bullmq-official`）の検証項目
 
 資料で確認したこと（確認日2026-11-29）。
@@ -141,19 +177,19 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 
 | 項目 | 確かめる内容 | 状態 |
 | --- | --- | --- |
-| enqueue | Nodeの`add`/`addBulk`（jobId、delay、attempts、custom backoff、removeOnComplete/Fail、priority）で登録したジョブをRust workerが処理・結果一致。逆方向（Rust add→Node worker処理）も | 未確認 |
-| claim | Node 5.61.0 workerがRust側で登録したキューをclaimするか。meta`version`/`library`の扱い | 静的には妨げなし（2026-12-06、ソースを読んだ。meta の版のフィールドを読むコードがない）。実機は未確認（c18） |
-| lock更新 | Rust workerのlock更新周期と既定値。Node workerに対する見え方 | 未確認 |
-| stalled | Rust workerをkillしてNode workerがstalled回収するか（逆も）。`stc`カウントの扱い | 未確認 |
-| retry・backoff | `attempts`、fixed/exponential backoff、`settings.backoffStrategy`（JS関数）をRustで再実装したときの一致 | 未確認 |
-| delayed | `delay`オプション、`job.moveToDelayed(token)`相当のRust APIの有無と互換 | 未確認 |
+| enqueue | Nodeの`add`/`addBulk`（jobId、delay、attempts、custom backoff、removeOnComplete/Fail、priority）で登録したジョブをRust workerが処理・結果一致。逆方向（Rust add→Node worker処理）も | 一部確認（2026-12-09、c18）。jobId・delay・attempts・fixed backoff・`removeOnComplete: true` は4つの組み合わせ（投入 Node/Rust × 処理 Node/Rust）で一致。data・返り値は値が一致し、Rust を通るとオブジェクトの鍵の順序が変わる。`addBulk`・custom backoff・priority・`removeOnFail` は未確認 |
+| claim | Node 5.61.0 workerがRust側で登録したキューをclaimするか。meta`version`/`library`の扱い | 確認（2026-12-09、c18）。Rust だけが作ったキュー（meta に `version` がなく `library` だけ）を、Node 5.61.0 の worker が `skipVersionCheck` なしで処理した。ただし Engawa の prefix（`<host>:queue:<name>`）は Rust の SDK が開けない（「相互運用の実機確認」の発見1） |
+| lock更新 | Rust workerのlock更新周期と既定値。Node workerに対する見え方 | 未確認（Rust worker でロックの期間より長いジョブは流していない。stalled の試験で、Rust worker が持つロックが SIGKILL 後に切れて回収されることは見た） |
+| stalled | Rust workerをkillしてNode workerがstalled回収するか（逆も）。`stc`カウントの扱い | 確認（2026-12-09、c18）。4つの組み合わせ（殺す側 × 回収する側）とも回収して完了した。回収後の `attemptsMade` は0のまま、完了時は `atm`=1・`ats`=2 で、SDK による差はない。`stc` は見ていない。Rust の worker は `WorkerEvent::Stalled` を出さない（発見2） |
+| retry・backoff | `attempts`、fixed/exponential backoff、`settings.backoffStrategy`（JS関数）をRustで再実装したときの一致 | 一部確認（2026-12-09、c18）。`attempts` と fixed backoff、使い切ったときの failed と `failedReason`、`UnrecoverableError` 相当（Rust は `Error::Unrecoverable`）で再試行しないことは、4つの組み合わせで一致。exponential と custom backoff は未確認 |
+| delayed | `delay`オプション、`job.moveToDelayed(token)`相当のRust APIの有無と互換 | 一部確認（2026-12-09、c18）。`delay` 1500ms のジョブは、4つの組み合わせとも1505〜1572ms後に処理された。`moveToDelayed` は未確認 |
 | scheduler | `upsertJobScheduler`/`getJobSchedulers`/`removeJobScheduler`のキー体系。Nodeが登録した定期ジョブをRust workerが実行するか、二重登録にならないか | キー体系は同じ（2026-12-06、静的）。cronの計算ライブラリと`tz`の既定が違う（「3つの版のLuaスクリプトの差分」の条件3）。実機は未確認 |
-| 失敗・完了の保持 | `removeOnComplete`/`removeOnFail`（`{age,count}`と`true`）の解釈の一致。`UnrecoverableError`相当の扱い | 未確認 |
+| 失敗・完了の保持 | `removeOnComplete`/`removeOnFail`（`{age,count}`と`true`）の解釈の一致。`UnrecoverableError`相当の扱い | 一部確認（2026-12-09、c18）。`removeOnComplete: true` で消えたあと、同じ jobId を入れ直すともう一度処理される。消える前に同じ jobId を入れても1件にまとまる。4つの組み合わせで同じ。`{age,count}` と `removeOnFail` は未確認 |
 | 管理API | `getJobCounts`/`getJobs`/`getJob`/`getJobLogs`/`clean`/`promoteJobs`/`job.retry`/`promote`/`remove`/`queue.remove(jobId)`/`getMetrics`/`isPaused`/`obliterate`の網羅。管理画面（`admin/queue/*`）とbull-board系の互換 | 未確認 |
-| QueueEvents | 両SDKが同じevents streamを読み書きするか（完了・失敗・進捗イベントの混在観測） | 未確認 |
+| QueueEvents | 両SDKが同じevents streamを読み書きするか（完了・失敗・進捗イベントの混在観測） | 一部確認（2026-12-09、c18）。Rust の worker が回収したときも、events stream に `stalled` が書かれた。QueueEvents での混在の観測はしていない |
 | limiter | キュー別のrate limit（`max`/`duration`）をRust workerが守るか | 未確認 |
 | metrics | `metrics.maxDataPoints`の時系列データを両SDKが読めるか | 未確認 |
-| 依存の固定 | `bullmq-official`の`redis`/`tokio`/`serde`完全一致指定が、`backend-rs`の`Cargo.lock`で解決できるか（ADR-0006の懸念。現行のbackend-rsはredis 1.8.1/tokio 1.54.1/serde 1.0.229と一致） | 未確認 |
+| 依存の固定 | `bullmq-official`の`redis`/`tokio`/`serde`完全一致指定が、`backend-rs`の`Cargo.lock`で解決できるか（ADR-0006の懸念。現行のbackend-rsはredis 1.8.1/tokio 1.54.1/serde 1.0.229と一致） | 確認（2026-12-09、c18）。1.5.4 は backend-rs の `Cargo.lock` に足せる（既存の版は変わらず、20個の追加だけ。redis 1.8.3・tokio 1.54.1・serde 1.0.229・serde_json 1.0.157 で一致）。ただし serde 1.0.229 は yank 済みで、lock なしでは解決できず、足したあとは `cargo update -p serde` が失敗する（発見3） |
 
 計画§5.3「Redisのキーを推測して操作する独自互換実装は作らない」を前提に、上表は**実機で対象版を動かして確かめる**項目として維持する。確認日・版・結果は実施時に本ADRまたは後続ADRへ記録する。
 
@@ -253,9 +289,65 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 - Node側を6.7.12へ上げれば、スクリプトはRustと同じになる。上の1・3（衝突時の扱い）・4・5・7・8は消え、残るのは3（cronの計算ライブラリと`tz`の既定）・6（backoff）だけになる。ADR-0006 要判断#1は「(b) 互換がないと分かってから上げる」に決まっている。この比較は、上げる理由の一つ（一時停止の意味の違い）になる。
 - `bullmq-official`はパッチ版ごとにNode 6.xの最新のスクリプトを取り込んでいる（1.5.3は6.7.12と同じ）。Rust側の版を固定する場合、同じスクリプトを持つNodeの版を、版を上げるたびにこの方法で確かめる。
 
+## 相互運用の実機確認（c18、2026-12-09）
+
+`bullmq-official`（Rust）と Node の `bullmq` 5.61.0 を同じ Redis・同じキューで動かし、投入側 × 処理側の4つの組み合わせで、投入・処理・再試行・stalled の回収を確かめた。手順は `packages/backend-rs/poc-queue/node/interop.mjs`。Rust 側は `packages/backend-rs/poc-queue/interop-rust`（`add`・`get`・`worker` を持つ小さな CLI）で、Node 側の worker は `node/interop-worker.mjs`。どちらの worker も同じ処理（`sleepMs`・`failTimes`・`unrecoverable` を data で指定）をして、同じ形のイベントを出す。
+
+環境: macOS（Darwin 27.2.0、Apple M2）、Node.js 26.12.1、`bullmq` 5.61.0、`bullmq-official` 1.5.4（2026-12-09 の crates.io の最新。c17 で読んだ 1.5.3 の次の版。1.5.4 の Lua スクリプトが Node 6.x のどの版と同じかは比べていない）、Rust 1.100.0、Redis 7（`redistest`）。worker の設定は S1〜S5 と同じく縮めた値（lockDuration 5000ms、stalledInterval 3000ms、maxStalledCount 1）。prefix は `engawapoc`（発見1のため `:` を含めない）。
+
+実行（2026-12-09）: 組み合わせの試験だけを15回、stalled の試験を含む全体を6回（うち3回は「Rust だけが作ったキュー」の確認も含む）流し、すべて OK だった。途中で見つかった不安定さ（再試行中のジョブを、状態とジョブ本体を別々に読んだため値が混ざった）は試験の側の誤りで、直したあとは出ていない。
+
+### 組み合わせごとの結果
+
+4つの組み合わせ（投入 Node・Rust × 処理 Node・Rust）すべてで、次の6項目が同じ結果になった。
+
+| ID | 確かめたこと | 結果（4つの組み合わせで同じ） |
+| --- | --- | --- |
+| T1 | 投入→処理→結果。日本語・絵文字・入れ子・`2^53-1` を含む data を、処理側がそのまま返す | completed。値は一致し、投入側の SDK で結果を読める。Rust が書いた data・返り値は、オブジェクトの鍵が並べ替わる（発見5） |
+| T2 | 2回失敗して3回目で完了（attempts 3、fixed backoff 300ms） | completed。処理中の `attemptsMade` は 0→1→2、完了時は3。再試行の間隔は 308〜408ms |
+| T3 | attempts を使い切る（attempts 2） | failed。`attemptsMade`=2、`failedReason` は2回目の失敗の文。投入側の SDK でも failed と読める |
+| T4 | 再試行しない失敗（Node `UnrecoverableError`、Rust `Error::Unrecoverable`）、attempts 3 | failed。`attemptsMade`=1、`failedReason` はそのまま |
+| T5 | `delay` 1500ms | 1505〜1572ms 後に処理された |
+| T6 | 同じ jobId を2回入れる → `removeOnComplete: true` で消えたあと、同じ jobId を入れ直す | 1回目の2件は1件にまとまる（2件目の data は捨てられる）。消えたあとに入れ直したものは、もう一度処理される |
+
+### stalled の回収
+
+処理中（`sleepMs` 4000）の worker を SIGKILL し、別の worker を起動して回収させた。回収する側の SDK にかかわらず、同じように回収された。
+
+| 殺した側 → 回収した側 | 結果 | SIGKILL から回収までの時間（ms、3回） | 回収後 |
+| --- | --- | --- | --- |
+| Node → Node | OK | 6185〜6239 | 回収した側の `attemptsMade` は0。完了時 `atm`=1・`ats`=2 |
+| Node → Rust | OK | 6050〜9178 | 同上 |
+| Rust → Node | OK | 6267〜6883 | 同上 |
+| Rust → Rust | OK | 6043〜9029 | 同上 |
+
+回収までの時間は、ロックが切れるまでの5秒に、stalled の確認の周期（3秒）のどこで切れたかが足される。本番の既定（30秒・30秒）では30〜60秒になる。stalled は `attemptsMade` を増やさず、`attemptsStarted` だけを増やす。これは Node と Rust で同じだった。`stc` の値は見ていない。
+
+### Rust だけが作ったキューを Node が処理する
+
+Node の `Queue` を一度も開かずに、Rust の `add` だけでキューを作った。meta は `library: bullmq-official:0.1.0` と `opts.maxLenEvents` だけで、`version` はない。このキューを Node 5.61.0 の worker が `skipVersionCheck` なしで処理した（c17 の静的な読みと一致）。Node の worker は meta に `version` を書かない。Node の `Queue` を開くと書く。
+
+### 発見
+
+1. **Engawa のキューの prefix を、Rust の SDK は開けない。** `bullmq-official` 1.5.4 は、prefix に `:` を含むと `InvalidConfig("Prefix must be non-empty and cannot contain :")` を返す（`keys.rs` の `validate_prefix`）。queue 名の `:` も拒む（Node も queue 名の `:` は拒む）。Engawa の prefix は `<redisForJobQueue.prefix か host>:queue:<queue名>`（`queue/const.ts` の `baseQueueOptions`）で、必ず `:` を含む。Redis のキーは `<prefix>:<queue>:...` なので、`:` を含まない prefix と queue 名の組み合わせで同じキーを表すこともできない。Rust に同じキューを扱わせるには、次のどれかが要る。
+   - (a) Engawa の prefix を `:` を含まない形に変え、既存のキューを移す（キューを空にしてから切り替える、または移し替えの手順を作る）
+   - (b) 上流に、prefix の `:` を許すよう提案する（Node の SDK は許している）
+   - (c) クレートに手を入れて使う（計画 §5.3 の「独自互換実装は作らない」に近づくので避けたい）
+2. **Rust の worker は `WorkerEvent::Stalled` を出さない。** Lua の `moveStalledJobsToWait` はジョブID の平らな配列を返すが、1.5.4 の `worker.rs` は戻り値の1つ目の要素を配列として読むので、一度も当たらない。回収そのものは行われ、events stream にも `stalled` が書かれる。Rust で stalled を監視するなら、worker のイベントではなく QueueEvents（events stream）を読む。上流への報告の候補。
+3. **依存の完全一致の指定が、yank 済みの版を指している。** 1.5.4 は `serde = "=1.0.229"` を指定するが、1.0.229 は yank 済み（最新は 1.0.230）。そのため、`Cargo.lock` に 1.0.229 がない環境では依存を解決できない（検証用のクレートは backend-rs の `Cargo.lock` を写してビルドした）。backend-rs の `Cargo.lock` の写しに 1.5.4 を足すと、既存の版は変わらず20個の追加だけで済んだ。redis 1.8.3・tokio 1.54.1・serde 1.0.229・serde_json 1.0.157 は今の backend-rs と一致する。ただし、足したあとは `cargo update -p serde` が失敗し、serde を上げられない。ADR-0006 の「依存を完全一致で固定している」懸念が、実際に起きる形で確かめられた。
+4. **meta の `library` は版によらず `bullmq-official:0.1.0`** だった（1.5.4 でも固定値）。Rust の `QueueOptions::skip_version_check`・`WorkerOptions::skip_version_check` は、1.5.4 ではどこからも読まれていない（設定しても何も変わらない）。
+5. **Rust を通ると JSON の鍵の順序が変わる。** `bullmq-official` は data と返り値を `serde_json::Value` で扱い、`preserve_order` を有効にしていないので、オブジェクトの鍵を辞書順に並べ替えて書く。値は同じ。Engawa のジョブの data（deliver の `content` など）を Rust が読み直して書く場合、署名やダイジェストを data の文字列から作る処理があると結果が変わる。Rust に移すジョブでは、鍵の順序に意味を持たせない（署名は送る直前のバイト列で作る）ことを確かめる。
+6. 1.5.4 の `.crate` には、`include` の `README.md` がどの階層にも当たるため、上流のビルド環境の `node_modules` にある README などの文書 331個（約3MB）が入っている。実行されるファイル（`.js`）はない。`.cargo_vcs_info.json` は `dirty: true`。
+
+### この確認から言えること
+
+- 投入・処理・再試行・delay・jobId のまとめ・stalled の回収は、Node 5.61.0 と `bullmq-official` 1.5.4 の混在で同じ結果になった。c17 の静的な比較（pause を使わない、スケジューラーの登録を片方に寄せる、custom backoff を Rust でも実装する、という条件つきで成り立つ見込み）と食い違うところはなかった。
+- ただし、**今の Engawa のキューを Rust から開くことはできない**（発見1）。フェーズ5で Rust がキューを直接扱うなら、prefix の変更とキューの移し替えを先に設計する必要がある。決定案3（Rust 版は BullMQ のキーを読み書きしない）と、内部RPC の方式は、この結果の影響を受けない。
+- 未確認のもの: pause・resume の混在（c17 の条件1。今回は流していない）、custom・exponential backoff、`moveToDelayed`、ロックの期間を超える Rust の処理、スケジューラー、limiter、管理API、metrics、`removeOnFail` と `{age,count}`、`addBulk`、priority、Rust の `close(timeout)`、Node 6.x との混在。
+
 ## 決定案
 
-1. **内部RPCの方式はUnix socket上のHTTP/JSONを第一候補とする**（ADR-0006 要判断#2の第一候補）。Node側は標準の`http.request`（`socketPath`）で依存を増やさず呼べ、Rust側はaxumがそのまま使える。呼び出し元認証はsocketのファイル権限＋共有シークレット（PoCの`x-internal-auth`）、trace IDは`x-trace-id`で渡す。gRPCは型の同期が問題になってから検討する。PoCの S1〜S5 は成立した。採否は、並列時の往復の費用を測ってから決める。
+1. **内部RPCの方式はUnix socket上のHTTP/JSONを第一候補とする**（ADR-0006 要判断#2の第一候補）。Node側は標準の`http.request`（`socketPath`）で依存を増やさず呼べ、Rust側はaxumがそのまま使える。呼び出し元認証はsocketのファイル権限＋共有シークレット（PoCの`x-internal-auth`）、trace IDは`x-trace-id`で渡す。gRPCは型の同期が問題になってから検討する。PoCの S1〜S5 は成立した。並列128での往復の費用は、平均で1件あたり約1.4〜3.8ms だった（2026-12-09、「並列128での往復の費用」）。
 2. **成立条件**（フェーズ4までに満たすべきもの）:
    - 移行済みジョブ処理はoperation IDで冪等（または結果照会可能）。RPCタイムアウト・stalled回収・手動retryのいずれでも二重実行で最終状態が壊れない。
    - Rust側はジョブ処理をリクエストから切り離す（detached task）。axum/hyperは切断でハンドラのfutureをdropする。
@@ -265,20 +357,23 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
    - `maxStalledCount`を超えたfailedジョブを救う手段（reconcileジョブ・管理画面retry）を維持する。
 3. **キュー管理は引き続きNode.js / BullMQが担当し、Rust版はBullMQのキーを読み書きしない**（ADR-0006決定案を維持）。Rustの直接管理は`bullmq-official`をフェーズ5で上表の項目を実機検証してから決める。
 4. **Node.js版の`bullmq`は5.61.0のままで初期方式を取れる**（ADR-0006要判断#1「(b) 互換がないと分かってから上げる」のまま）。v5→v6はRedisデータ構造互換と公式が説明しており、現行コードは旧`repeat`APIを使っていないため、昇格時の障壁はlegacy repeatableデータの有無だけという理解で進める。
-5. **この方式を採るかどうかの判断**は、PoCのS1〜S5の実測（2026-11-29、すべて成立）に加えて、高頻度ジョブでのRPCオーバーヘッド評価のあとに行う。
+5. **この方式を採るかどうかの判断**は、PoCのS1〜S5の実測（2026-11-29、すべて成立）と、並列128での往復の費用（2026-12-09）をもとに行う。残っているのは、本番のジョブの件数との突き合わせと、本番と同じ構成（Linux、socket の権限）での確認である。
 
 ## 採用前に検証すること
 
 - [x] `packages/backend-rs/poc-queue`のS1〜S5の実測（2026-11-29、すべて成立。「PoCの実測」）
-- [ ] S1の往復コストが、deliver級（128同時・128/秒）のジョブで許容範囲か。RUST-02の計測と突合
-- [ ] `bullmq-official`の相互運用マトリクス（上表・未確認項目）
+- [x] 並列128での往復の費用（2026-12-09、c18。「並列128での往復の費用」）。毎秒128件で投入し続けたときの遅れは未測定
+- [ ] 上の往復の費用が、本番の deliver・inbox のジョブの件数で許容範囲か。RUST-02 の計測と突合（本番のジョブの件数はまだ集めていない）
+- [ ] `bullmq-official`の相互運用マトリクス（上表）。投入・処理・再試行・delay・jobId・stalled は2026-12-09に確認した（c18、「相互運用の実機確認」）。pause・custom backoff・scheduler・管理APIなどは未確認
 - [ ] Unix socketのアクセス制御（ファイル権限・ディレクトリ配置）と共有シークレットの組み合わせを、本番想定の構成で確かめる
 - [x] Node 5.61.0・6.x・`bullmq-official`のLuaスクリプトの差分（2026-12-06、静的。「3つの版のLuaスクリプトの差分」）
-- [ ] Node 5.61.0 workerが`bullmq-official`作成のキュー（meta `library`フィールド）を処理する挙動の実機確認（静的には妨げなし。c18）
+- [x] Node 5.61.0 workerが`bullmq-official`作成のキュー（meta `library`フィールド）を処理する挙動の実機確認（2026-12-09、c18。`skipVersionCheck` なしで処理した）
+- [ ] Engawa の prefix（`:` を含む）を Rust の SDK が開けない点の扱い（「相互運用の実機確認」の発見1。フェーズ5の前に決める）
 
 ## 影響
 
-- ジョブ処理を移すたびにRPC往復が1回増える。1件・1回では約32ms（S1）。並列時の値は未測定。
+- ジョブ処理を移すたびにRPC往復が1回増える。並列128で1件あたり平均約1.4〜3.8ms、RPC 1回の往復の p99 は10ms未満（2026-12-09、ほかの負荷のある開発機）。2026-11-29 の S1 の約32ms は、PoC の完了待ちのポーリングによるものだった。
+- フェーズ5で Rust がキューを直接扱うには、Engawa のキューの prefix を `:` を含まない形に変え、既存のキューを移す必要がある（`bullmq-official` 1.5.4 の場合）。
 - ジョブの移行にはoperation IDと冪等実行（または結果照会）の設計が必須になる。`GET /operations`相当の照会は移行済み処理の共通要件になる。
 - Node.jsのworkerプロセスと`bullmq`依存はフェーズ5まで必須のまま残る。
 - `maxStalledCount`（既定1）を超えたジョブはfailedになる。stalledを消費しやすい長時間ジョブは、reconcile系の存在か、監視・手動retryの運用が前提になる。
@@ -288,13 +383,13 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 
 | # | 判断すること | 選択肢 | 推奨 | 決定 | 決定日 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 内部RPCの方式 | (a) Unix socket上のHTTP/JSON (b) TCP内部ネットワーク (c) gRPC | (a)。PoCを(a)で作った | 保留（並列時の往復の費用を測ってから決める）。第一候補は(a)。S1〜S5 は(a)で成立した | — |
-| 2 | RPCの期限とattempts/backoffの対応 | ジョブ種別ごとに決める | RPC timeoutは想定処理時間の上振れ分を含めて設定し、attempts≥2＋operation ID冪等を前提にする | 保留（ジョブ移行ごとに決める） | — |
-| 3 | stalled再実行の扱い | `maxStalledCount`を上げる / reconcileで拾う | 現行1のまま（reconcileジョブの運用と整合） | 保留（フェーズ4の対象ジョブを見て決める） | — |
+| 1 | 内部RPCの方式 | (a) Unix socket上のHTTP/JSON (b) TCP内部ネットワーク (c) gRPC | (a)。PoCを(a)で作った。並列128でも上乗せは1件あたり平均約1.4〜3.8ms で、(b)・(c)に替える理由は見つからなかった | 保留。第一候補は(a)。S1〜S5 は(a)で成立し、並列128の往復の費用も測った（2026-12-09）。決めるための材料は揃った | — |
+| 2 | RPCの期限とattempts/backoffの対応 | ジョブ種別ごとに決める | RPC timeoutは想定処理時間の上振れ分を含めて設定し、attempts≥2＋operation ID冪等を前提にする。往復そのものは並列128でも p99 10ms 未満なので、期限はほぼ処理時間だけで決まる（2026-12-09） | 保留（ジョブ移行ごとに決める） | — |
+| 3 | stalled再実行の扱い | `maxStalledCount`を上げる / reconcileで拾う | 現行1のまま（reconcileジョブの運用と整合）。stalled の回収は `attemptsMade` を増やさないので、`attempts` の残りは減らない（2026-12-09、Node・Rust とも同じ） | 保留（フェーズ4の対象ジョブを見て決める） | — |
 
 ## 出典
 
-確認日: 2026-11-29（ADR-0006の2026-11-13分を除く外部資料はすべて同日に確認）
+確認日: 2026-11-29（ADR-0006の2026-11-13分を除く外部資料はすべて同日に確認）。c17 の分は2026-12-06、c18 の分は2026-12-09
 
 - BullMQ WorkerOptionsの既定値: <https://docs.bullmq.io/api/interfaces/v5.WorkerOptions.html>、<https://github.com/taskforcesh/bullmq/blob/master/src/interfaces/worker-options.ts>
 - Stalledジョブの説明: <https://docs.bullmq.io/guide/jobs/stalled>
@@ -308,4 +403,5 @@ PoCの実測: S1（1件・1回で上乗せ約32ms）。並列時の値は未測�
 - v5→v6移行とRedis構造の互換: <https://docs.bullmq.io/guide/migrations/migrate-from-v5-to-v6>、<https://github.com/taskforcesh/bullmq/pull/4252>、<https://docs.bullmq.io/changelog>、<https://bullmq.io/news/260927/bullmq-v6-postgresql/>
 - `skipVersionCheck`・`QueueMeta.version`: <https://docs.bullmq.io/api/interfaces/v6.QueueBaseOptions.html>、<https://docs.bullmq.io/api/interfaces/v6.QueueMeta.html>
 - ジョブのRedis上の形式（`data`=JSON、`opts`=msgpack、addJob引数=msgpack）: <https://docs.bullmq.io/guide/jobs/job-data>、<https://redis.io/docs/latest/integrate/bullmq/>、<https://github.com/taskforcesh/bullmq/blob/master/python/bullmq/scripts.py>
-- 未確認: `close()`の呼び出し順によるforce無効化（第三者の報告のみ、要自前確認）、Node 5.61.0 workerが`bullmq-official`作成キューを処理する挙動の実機確認、Rust SDKの`Job::move_to_delayed(timestamp)`（1.5.3にある。tokenは引数に取らず、ジョブが持つworkerのtokenを使う）とNodeの`moveToDelayed(timestamp, token)`の実機での一致、`croner`と`cron-parser`がEngawaの14のpatternで同じ時刻を返すか、stalled回収時の`attemptsMade`・`stc`の正確な挙動（S5では回収後も `attemptsMade` は1だった。1回の観測のみ）
+- 相互運用の実機確認と並列128の計測（2026-12-09）: `bullmq-official` 1.5.4（crates.io、ソースは `keys.rs` の `validate_prefix`、`worker.rs` の stalled の確認、`queue.rs` の `BULLMQ_VERSION`、`Cargo.toml` の依存）、`bullmq` 5.61.0（npm）、serde の yank は `cargo info serde`・`cargo update -p serde --dry-run` で確認。手順と結果は `packages/backend-rs/poc-queue/node/interop.mjs`・`rpc-bench.mjs`（結果の JSON はコミットしない）
+- 未確認: `close()`の呼び出し順によるforce無効化（第三者の報告のみ、要自前確認）、Rust SDKの`Job::move_to_delayed(timestamp)`（1.5.3にある。tokenは引数に取らず、ジョブが持つworkerのtokenを使う）とNodeの`moveToDelayed(timestamp, token)`の実機での一致、`croner`と`cron-parser`がEngawaの14のpatternで同じ時刻を返すか、stalled回収時の`stc`の値（`attemptsMade` は増えず `attemptsStarted` だけが増えることは、2026-12-09 に Node・Rust の4つの組み合わせで確かめた）

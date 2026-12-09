@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# RUST-08（c18）: bullmq-official と Node.js の bullmq 5.61.0 の相互運用を確かめる検証用クレート。
+# packages/backend-rs（engawa-backend）には属さず、本番コードからも参照しない。
+# bullmq-official は依存を `=` で固定しているので、tokio・serde_json はそれに合わせる。
+
+[package]
+name = "poc-queue-interop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "AGPL-3.0-only"
+publish = false
+
+[[bin]]
+name = "poc-queue-interop"
+path = "src/main.rs"
+
+[dependencies]
+bullmq = { package = "bullmq-official", version = "=1.5.4" }
+tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "time", "signal", "io-std", "io-util"] }
+serde_json = { version = "=1.0.157" }
+
+[lints.rust]
+unsafe_code = "forbid"
