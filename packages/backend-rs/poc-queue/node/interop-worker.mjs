@@ -8,11 +8,11 @@
 // unrecoverable（true なら UnrecoverableError）。
 
 import BullMQ from 'bullmq';
+import { redisConnectionFromUrl } from './redis-url.mjs';
 
 const { Worker, UnrecoverableError } = BullMQ;
 
 const queueName = process.argv[2];
-const url = new URL(process.env.INTEROP_REDIS_URL ?? 'redis://127.0.0.1:56312');
 const lockMs = Number(process.env.INTEROP_LOCK_MS ?? 5000);
 
 const emit = (obj) => process.stdout.write(`${JSON.stringify({ t: Date.now(), ...obj })}\n`);
@@ -28,7 +28,7 @@ const worker = new Worker(queueName, async (job) => {
 	}
 	return { by: 'node', attemptsMade: job.attemptsMade, attemptsStarted: job.attemptsStarted, echo: data.payload };
 }, {
-	connection: { host: url.hostname, port: Number(url.port) },
+	connection: redisConnectionFromUrl(process.env.INTEROP_REDIS_URL ?? 'redis://127.0.0.1:56312'),
 	prefix: process.env.INTEROP_PREFIX ?? 'engawapoc',
 	concurrency: Number(process.env.INTEROP_CONCURRENCY ?? 1),
 	lockDuration: lockMs,

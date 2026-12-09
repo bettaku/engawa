@@ -16,6 +16,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import BullMQ from 'bullmq';
+import { redisConnectionFromUrl } from './redis-url.mjs';
 
 const { Queue } = BullMQ;
 const execFileP = promisify(execFile);
@@ -23,8 +24,8 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const RUST_BIN = process.env.INTEROP_RUST_BIN ?? `${HERE}../interop-rust/target/release/poc-queue-interop`;
 const REDIS_URL = process.env.INTEROP_REDIS_URL ?? 'redis://127.0.0.1:56312';
 const PREFIX = process.env.INTEROP_PREFIX ?? 'engawapoc';
-const url = new URL(REDIS_URL);
-const connection = { host: url.hostname, port: Number(url.port) };
+// Rust 側と同じ Redis・同じ DB を見るように、URL のパス（DB 番号）と認証情報も渡す
+const connection = redisConnectionFromUrl(REDIS_URL);
 const env = { ...process.env, INTEROP_REDIS_URL: REDIS_URL, INTEROP_PREFIX: PREFIX };
 // 観測用の Queue は meta に version を書かない（書くと、どちらの SDK が meta を作ったかが見えなくなる）
 const OBSERVER = { connection, prefix: PREFIX, skipMetasUpdate: true };
