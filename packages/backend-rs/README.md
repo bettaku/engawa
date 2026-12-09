@@ -49,6 +49,11 @@ ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 cargo test --test db_redis
 # 障害注入（依存停止・再接続・SIGTERM・接続上限。env未設定の試験はskip）
 ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick \
 ENGAWA_TEST_REDIS_URL=127.0.0.1:56312 cargo test --test fault_injection
+# PostgreSQLのサーバー側の接続上限（max_connections=10の専用DBを埋め尽くす。共有のdbtestには向けない）
+docker compose -f tests/compose.pg-max-connections.yml up -d --wait
+ENGAWA_TEST_PG_LIMITED_URL=postgres://postgres@127.0.0.1:54313/engawa-maxconn \
+ENGAWA_TEST_REDIS_URL=127.0.0.1:56313 cargo test --test pg_max_connections -- --nocapture
+docker compose -f tests/compose.pg-max-connections.yml down
 # /api/emojis（Node.js版の契約fixtureを一時テーブルに入れて比べる。実テーブルには触れない）
 ENGAWA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:54312/test-cherrypick cargo test --test emojis
 ```

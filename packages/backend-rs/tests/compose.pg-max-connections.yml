@@ -1,0 +1,46 @@
+# PostgreSQL のサーバー側の接続上限（max_connections）に達したときの試験用（tests/pg_max_connections.rs）。
+# 手順は docs/rust-migration/fault-injection.md §4-4。
+#
+# 試験は接続を埋め尽くすので、ほかの試験と共有している DB（packages/backend/test/compose.yml の dbtest）には向けない。
+# superuser_reserved_connections=0 にして、上限ちょうどで "sorry, too many clients already" を出させる。
+# データは tmpfs に置き、down で消える。
+#
+#   docker compose -f packages/backend-rs/tests/compose.pg-max-connections.yml up -d --wait
+#   ENGAWA_TEST_PG_LIMITED_URL=postgres://postgres@127.0.0.1:54313/engawa-maxconn \
+#   ENGAWA_TEST_REDIS_URL=127.0.0.1:56313 \
+#     cargo test --locked --test pg_max_connections -- --nocapture
+#   docker compose -f packages/backend-rs/tests/compose.pg-max-connections.yml down
+#
+# ほかの compose と同時に動かすときは、-p で project 名を、ENGAWA_PG_LIMITED_PORT / ENGAWA_REDIS_LIMITED_PORT でポートを変える。
+
+name: engawa-pg-maxconn
+
+services:
+  pg-limited:
+    image: postgres:15
+    command:
+      - postgres
+      - -c
+      - max_connections=${ENGAWA_PG_MAX_CONNECTIONS:-10}
+      - -c
+      - superuser_reserved_connections=0
+    environment:
+      POSTGRES_DB: engawa-maxconn
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - '127.0.0.1:${ENGAWA_PG_LIMITED_PORT:-54313}:5432'
+    healthcheck:
+      test: pg_isready -U postgres -d engawa-maxconn
+      interval: 1s
+      retries: 30
+
+  redis-limited:
+    image: redis:7
+    ports:
+      - '127.0.0.1:${ENGAWA_REDIS_LIMITED_PORT:-56313}:6379'
+    healthcheck:
+      test: redis-cli ping
+      interval: 1s
+      retries: 30
