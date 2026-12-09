@@ -68,7 +68,7 @@ curl -si -X POST https://<host>/api/ping -H 'Content-Type: application/json' -d 
 
 2段の仕組みで readiness 低下を検出して Node版へ戻す。
 
-1. **readiness ゲート（能動的）**: 振り分け経路は `auth_request /_engawa_ready_rust;` で、転送の前に Rust版の `/healthz` を照会する。200 以外ならその要求を `@engawa_node` へ回す。照会は `engawa_ready` キャッシュで**最大1秒に1回**（200と503の両方を1秒キャッシュ）。Rust版が応答しない（プロセス停止・接続拒否）ときは `proxy_cache_use_stale` で最後の結果を使い、キャッシュが無ければエラー→同じく `@engawa_node`。
+1. **readiness ゲート（能動的）**: 振り分け経路は `auth_request /_engawa_ready_rust;` で、転送の前に Rust版の `/healthz` を照会する。200 以外ならその要求を `@engawa_node` へ回す。照会は `engawa_ready` キャッシュで200と503の両方を1秒キャッシュする（要求が同時に来ると、期限が切れるたびに一斉に照会しうる。§4.1）。Rust版が応答しない（プロセス停止・接続拒否）ときは `proxy_cache_use_stale` で最後の結果を使い、キャッシュが無ければエラー→同じく `@engawa_node`。
 2. **upstream backup（受動的）**: `engawa_split` は `max_fails=1 fail_timeout=10s`。照会を通った後の転送で接続エラー・タイムアウトが起きた場合、backup の Node版へ回り、`fail_timeout` の間 Rust版を切り離す。
 
 | 事象 | 検出経路 | 動作 |
@@ -80,6 +80,76 @@ curl -si -X POST https://<host>/api/ping -H 'Content-Type: application/json' -d 
 | アプリケーション由来の5xx（Rust版が応答したエラー） | — | backup へ回さずクライアントへ返す（入口で隠さない） |
 
 `fail_timeout` が過ぎると次の1要求で Rust版を再試行し、成功すれば通常運転に戻る。readiness ゲート側も最大1秒で復旧を検出するので、**Rust版が復旧すれば自動で振り分けも戻る**（`slow_start` は nginx Plus 限定のため、受動側では復帰直後に1要求が試行される）。
+
+### 4.1 readiness ゲートの費用と切り替わりの時間（実測、orch c15）
+
+照会キャッシュの設定を変えて、(a) 要求ごとの上乗せと (b) 切り替わりの時間を測った。測定の一式は [contrib/request-splitting/readiness-bench/](../../contrib/request-splitting/readiness-bench/)、記録は同じディレクトリの `results/`。
+
+**環境**: macOS（Apple M2）の Docker Desktop 29.5.2（VM は 4 CPU・8GB）、nginx 1.29.8（公式 alpine イメージ、edge は `cpus: 1`）、Rust版は `engawa-backend:local`（2026-12-04 にビルド、`sha256:04bba3df…`、`cpus: 1`）、PostgreSQL 15・Redis 7。**Node版は nginx の固定応答で代用**した（戻り先の処理時間を外すため）。経路は `POST /api/ping`。ほかのセッションの検証コンテナも同時に動いていたので、絶対値はぶれる。同じ時間帯の中での比較として読む。設定の名前は下の表のとおりで、基準は feb306c151 時点の `nginx-server.conf`（現行）。
+
+| 名前 | `/_engawa_ready_rust` の設定 |
+| --- | --- |
+| `0` | キャッシュなし（要求ごとに `/healthz`） |
+| `1`（**現行**） | `proxy_cache_valid 200 503 1s` + `proxy_cache_use_stale error timeout` + `proxy_cache_lock on`。timeout は既定（connect・read とも60秒） |
+| `5` | `1` の秒数を5秒に |
+| `1u` | `1` + `use_stale ... updating` + `proxy_cache_background_update on` |
+| `1ut` | `1u` + `proxy_connect_timeout 1s`・`proxy_read_timeout 3s` |
+| `1x` | `1` の `proxy_cache_use_stale` を `updating` だけにする（照会が失敗したら古い結果を使わない）+ `proxy_connect_timeout 1s`・`proxy_read_timeout 3s`。background_update なし |
+
+#### (a) 要求ごとの上乗せ（2026-12-07、`results/2026-12-07-overhead/`）
+
+k6 を compose のネットワークから流した。`closed` は32並列で20秒回し続けた処理量、`open` は 200要求/秒を20秒送ったときの遅延。`/healthz` の照会数は `engawa-ready.log` の行数（20秒あたり）。
+
+| 経路・設定 | closed 要求/秒 | closed p50 / p99 (ms) | open p50 / p99 (ms) | `/healthz` 照会（closed / open） |
+| --- | --- | --- | --- | --- |
+| Rust版へ直接（nginx なし） | 47,535 | 0.47 / 3.6 | 0.46 / 2.3 | — |
+| ゲートなし（`engawa_split` だけ） | 31,804 | 0.65 / 5.3 | 0.63 / 3.1 | — |
+| ゲート `0` | 12,740 | 2.05 / 8.7 | 1.38 / 7.0 | 254,839 / 4,001（要求と同数） |
+| ゲート `1`（現行） | 23,374 | 0.80 / 15.4 | 0.68 / 3.5 | 293 / 12 |
+| ゲート `5` | 22,818 | 0.83 / 13.8 | 0.56 / 3.8 | 96 / 3 |
+| ゲート `1u` | 24,070 | 0.80 / 13.4 | 0.52 / 2.9 | ログに残らない（下の注） |
+| ゲート `1ut` | 18,261 | 1.00 / 14.2 | 0.52 / 3.7 | ログに残らない |
+| ゲート `1x` | 23,454 | 0.80 / 14.2 | 0.55 / 3.8 | 10 / 10 |
+
+- キャッシュがあれば、上乗せは p50 で 0.1〜0.2ms 程度、処理量はゲートなしの約3/4（`1ut` の 18,261 は同じ回の中でも外れていて、max が 283ms と大きい。ぶれと見ている）。`0` は要求ごとに `SELECT 1` + `PING` を走らせ、処理量が約4割に落ちる。
+- **現行（`1`）は「照会は最大1秒に1回」になっていない**。期限切れの照会（`EXPIRED`）には `proxy_cache_lock` が効かず、期限が切れた瞬間に来ていた要求がそれぞれ `/healthz` へ照会する（closed で20秒に293回、1秒あたり約15回）。`BENCH_READY_DEBUG=1` の記録（2026-12-06、open 200要求/秒の10秒）で、`cache=EXPIRED` の照会が95件あり、期限切れの直後の数百ミリ秒に数十件がまとまっていた。混んでいた時間帯（2026-12-06、`results/2026-12-06-overhead-contended/`）には、この一斉の照会が遅い `/healthz` を待ち、open の p99 が 499ms になった（同じ時間帯のゲートなしは 13ms、`1u` は 9ms）。`updating` を足した設定（`1u`・`1ut`・`1x`）では、更新中のほかの要求は前の結果を使うので一斉の照会は起きない。`5` も期限が切れるたびに同じことが起きる（20秒に96回）。
+- **`proxy_cache_background_update on` では `engawa-ready.log` に照会が残らない**。裏の更新は照会の subrequest のさらに subrequest で、変数を親と共有する。`$engawa_ready_log`（`$upstream_cache_status` の map）が親の `STALE` で評価済みになり、裏の更新の行が書かれない（`BENCH_READY_DEBUG=1` で、裏の更新の `EXPIRED` 2件に対し `engawa-ready.log` は最初の `MISS` の1行だけだった）。readiness の切り替わりをこのログで追う運用（§6）と両立しない。
+
+#### (b) 切り替わりの時間（2026-12-06〜07、`results/2026-12-06-failover/`）
+
+k6 が compose のネットワークの中から 50要求/秒で `POST /api/ping` を送り続け、別に Rust版の `/healthz` を 20ms ごとに直接照会した。障害を起こして15秒後に戻した。表の値は「直接の `/healthz` が変わってから、入口の振り分けが変わるまで」（秒、`switch_after_healthz_s`）で、障害側 / 復帰側の順。失敗は 200 以外の応答（probe の打ち切りは30秒）。
+
+| 事象 | `0` | `1`（現行） | `5` | `1u` | `1ut` | `1x` |
+| --- | --- | --- | --- | --- | --- | --- |
+| SIGTERM（`stop`） | 0.01 / 0.00 | 0.00 / **6.50** | 0.00 / **6.40** | 0.00 / **6.50** | 0.02 / **6.02**、502 1件 | −0.01 / 0.02 |
+| SIGKILL（`kill`） | 0.00 / 0.00 | 0.02 / **6.44**、502 1件 | 0.01 / **6.38** | 0.02 / **6.60**、502 1件 | 0.00 / **6.26** | 0.00 / 0.00 |
+| Redis 停止（`/healthz` が 2秒待って 503） | 0.00 / 0.02、**障害中は全要求が約2秒**（p50 2,003ms） | 0.94 / 0.02、p99 2,015ms | 2.81 / 4.83、p99 2,010ms | 3.66 / 2.00、p99 14ms | 2.10 / 2.16、p99 10ms | 1.26 / 2.30、p99 12ms（max 2,009ms） |
+| プロセスが応答しない（`pause`） | **切り替わらない**。全要求が再開まで待つ（max 19.7秒） | **切り替わらない**（max 19.8秒） | 1.96 / 2.34、p50 9.8秒 | 2.06 / 5.76、p99 15.1秒 | 1.90 / 5.86、p99 15.1秒 | 1.28 / 6.18、p99 15.1秒 |
+
+- **停止・強制終了**: 障害側はどの設定でも数十ミリ秒以内に Node版へ移る。接続が拒否されるので、照会より先に upstream の backup が効くため。SIGKILL・SIGTERM の瞬間に Rust版へ送っていた要求が 502 になることがある（0〜1件。POST は再送しない設計、§4 の表）。
+- **復帰が約6秒遅れる（`1`・`5`・`1u`・`1ut`）**: 古い結果を使う設定（`use_stale error`、background_update）では、Rust版が止まっている間も要求が `engawa_split` の Rust版へ送られ続け、そのたびに失敗として数えられる。`max_fails=1 fail_timeout=10s` なので、最後の失敗から10秒は Rust版へ戻らない（**推定**。記録の時刻と `fail_timeout` が合うことからの推定で、nginx の内部の状態は見ていない）。`0`・`1x` は照会が失敗した時点で要求を `@engawa_node` へ回し、`engawa_split` の Rust版を試さないので、復帰はすぐ。
+- **Redis の劣化**: この測定では Redis のコンテナを止めたので宛先が消え、Rust版の `/healthz` は依存確認の timeout（2秒）を待ってから 503 を返した（同じホストで Redis のプロセスだけが落ちたなら、接続はすぐ拒否されて待ちは短いはず。**未測定**）。`0` は全要求がこの2秒を待つ。`1`・`5` も期限が切れるたびに一斉の照会が2秒待つ（p99 約2秒）。`updating` を足すと待つのは更新する1件だけ（`1x`）か、誰も待たない（`1u`・`1ut`）。その代わり、切り替わりが「キャッシュの秒数 + 2秒」ほど遅れ、その間は Rust版へ送る（`/api/ping` は Redis を使わないので成功した）。
+- **プロセスが応答しない**: `0`・`1` は照会が既定の60秒の timeout を待ち、その間の要求はすべて止まった（Rust版の再開で一斉に応答）。照会の timeout を短くするか、`updating` で古い結果を使うと、1〜2秒で Node版へ移る。ただし、**移る前に Rust版へ送った要求（約1〜2秒分）は、Rust版が再開するか `proxy_read_timeout`（30秒）まで待つ**。ここは照会の設定では防げない（POST は 504 になる。§4 の表）。復帰側の約6秒は、照会先の upstream `engawa_rust` の既定の `max_fails=1 fail_timeout=10s` によるものと**推定**している（未検証）。
+
+#### 推奨の設定
+
+`1x` を推奨する。`/_engawa_ready_rust` の該当行を次のようにする（ほかの行は現行のまま）:
+
+```nginx
+	proxy_connect_timeout 1s;
+	proxy_read_timeout 3s;
+	proxy_cache_valid 200 503 1s;
+	proxy_cache_use_stale updating;
+	proxy_cache_lock on;
+```
+
+- 秒数は **1秒のまま**。5秒にしても処理量はほぼ変わらず（上の表で 22,818 対 23,454）、劣化の検出が数秒遅れる。0秒は処理量が約4割に落ち、依存の劣化で全要求が待つ。
+- `updating` で期限切れの一斉照会をなくす。`error`・`timeout` は外し、照会が失敗したら古い結果を使わずに Node版へ回す（停止・強制終了からの復帰が約6.5秒 → 0.0秒）。
+- 照会の timeout を短くする。`/healthz` は依存確認を2秒で打ち切るので、read は3秒で足りる。connect はループバックなので1秒で足りる。
+- `proxy_cache_background_update` は使わない（`engawa-ready.log` に照会が残らなくなる。上の注）。
+- この PR では測定と推奨だけを書き、`nginx-server.conf` は変えていない（変えるかは ADR-0012 要判断#6）。
+- 残る課題: 応答しないプロセスへ移る前に送った要求の待ち（`engawa_split` の `proxy_read_timeout` 30秒）と、照会先 `engawa_rust` の `max_fails`（`max_fails=0` で復帰が早まるかは**未測定**）。
+- **未実行**: 本番の nginx・本物の Node版での測定、Rust版の `/healthz` が遅い（数百ms〜秒）が timeout しない状態、多数の経路を振り分けたときの照会の重なり（照会のキャッシュキーは `$uri` で全経路共通なので、経路数では増えない想定）。
 
 ## 5. 手動切り戻しの手順
 
@@ -263,7 +333,7 @@ Node版は GET の要求の認証情報を、`Authorization: Bearer` か、ク�
 
 ## 10. 既知の制限
 
-- readiness ゲートの切り替わりは `engawa_ready` キャッシュの粒度（1秒）まで遅れる。劣化中・復旧中どちらも最大1秒の遅れがある。
+- readiness ゲートの切り替わりは `engawa_ready` キャッシュの粒度（1秒）まで遅れる。現行の設定では、Rust版の停止からの復帰は upstream の `fail_timeout` の分（実測で約6.5秒）、応答しないプロセスは照会の timeout（既定60秒）の分も遅れる。実測と推奨の設定は §4.1。
 - Rust版が応答しない状態で照会のキャッシュが残っている間は、要求は `engawa_split` → backup の経路で Node版へ届く（接続拒否の分だけ遅延が増える）。キャッシュが無ければ照会エラーで直接 `@engawa_node`。
 - 応答ヘッダー `X-Engawa-Impl` はクライアントにも見える。問題があれば外側で落とせるが、運用での確認を優先して付けている（ADR-0012 要判断#2）。
 - `$engawa_impl` の判定は `$upstream_addr` の末尾のポート番号に依存する。Rust版のポートを変えると map も変える。

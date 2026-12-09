@@ -8,7 +8,7 @@
 
 - `engawa_node`: 既定の転送先。振り分け対象でない全経路は Node版が処理する（導入前と同じ）。
 - `engawa_split`: 振り分け対象の経路の転送先。**Rust版が優先**で、接続エラー・タイムアウトで `backup` の Node版へ自動で戻る。nginx OSSの受動的health check（`max_fails`/`fail_timeout`）を使う。
-- **readiness ゲート**: 振り分け経路は `auth_request /_engawa_ready_rust;` で、転送の前に Rust版の `/healthz` を照会する。200 以外（依存障害の503を含む）ならその要求を `@engawa_node` へ回す。照会は `engawa_ready` キャッシュで最大1秒に1回で、応答しないときは最後の結果を使う。
+- **readiness ゲート**: 振り分け経路は `auth_request /_engawa_ready_rust;` で、転送の前に Rust版の `/healthz` を照会する。200 以外（依存障害の503を含む）ならその要求を `@engawa_node` へ回す。照会は `engawa_ready` キャッシュで1秒キャッシュし、応答しないときは最後の結果を使う。費用と切り替わりの時間の実測、推奨の設定は [request-splitting.md](../../docs/rust-migration/request-splitting.md) §4.1（測定の一式は `readiness-bench/`）。
 - `routes-enabled/`: 有効な経路の一覧。ここにある `*.conf` だけが server ブロックに読み込まれる。空にすれば全経路が Node版へ戻る。
 - `routes.d/`: 経路ごとの定義。`routes-enabled/` から `include` される。
 
@@ -36,6 +36,7 @@ client --> nginx
 | `routes.d/<経路>.conf` | `/etc/nginx/engawa/routes.d/` | 経路ごとの `location` 定義 |
 | `routes-enabled/<経路>.conf` | `/etc/nginx/engawa/routes-enabled/` | 有効化したい経路だけ置く。中身は `routes.d` への `include` 1行 |
 | `demo/` | — | `packages/backend/test-baseline/compose.split.yml` が使う検証用一式 |
+| `readiness-bench/` | — | readiness ゲートの費用と切り替わりの時間を測る一式（orch c15） |
 
 ## 本番への適用（人が行う操作。手順の詳細は runbook）
 
@@ -68,7 +69,7 @@ nginx -t && nginx -s reload
 
 ## 制約
 
-- readiness の検出は `auth_request` → `/healthz` で行い、`engawa_ready` キャッシュの粒度（1秒）まで切り替わりが遅れる。劣化中は503も1秒キャッシュするので照会は高々1秒に1回。
+- readiness の検出は `auth_request` → `/healthz` で行い、`engawa_ready` キャッシュの粒度（1秒）まで切り替わりが遅れる。劣化中は503も1秒キャッシュする。ただし現行の設定では、期限が切れた瞬間に同時に来た要求はそれぞれ照会する（実測、runbook §4.1）。
 - Rust版のプロセス自体が止まった場合は、照会エラー（→ Node版）と upstream backup の両方で Node版へ戻る。
 - 送信済みの要求は別実装へ再送しない（計画 §9）。`non_idempotent` は付けない。auth_request の照会は転送前なので、要求が Rust版へ届く前に Node版へ回る分にはこの制約に反しない。
 - アプリケーション由来の5xx（Rust版が応答したエラー）は backup へ回さず、そのまま返す。Node版でも同じエラーになる前提で、入口で隠さない。

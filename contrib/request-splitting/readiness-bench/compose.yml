@@ -1,0 +1,90 @@
+# readiness ゲート（auth_request + engawa_ready キャッシュ）の費用と切り戻し時間の測定用（orch c15）。
+# 使い方は README.md。run.sh が project 名とポートを決めて起動する。
+#
+# Node版は本物ではなく、nginx の固定応答（node-stub.conf）で代用する。測りたいのは
+# 入口の nginx が足す時間と、Rust版が落ちてから戻り先へ切り替わるまでの時間で、
+# Node版の処理時間は比較の外に置く。
+#
+# edge の /etc/nginx/engawa には、run.sh が contrib/request-splitting を写して
+# キャッシュ秒数だけ書き換えた一式（$BENCH_ENGAWA_DIR）をマウントする。
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: engawa
+      POSTGRES_PASSWORD: engawa
+      POSTGRES_DB: engawa
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U engawa']
+      interval: 1s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 1s
+      retries: 30
+
+  # Rust版のネットワーク名前空間だけを持つ入れ物。本番の Rust版は 127.0.0.1:3001 で、
+  # プロセスが止まっても宛先は残り、接続はすぐ拒否される。Docker で rust を直接
+  # ネットワークにつなぐと、止めた時点で IP が消えて接続が timeout まで待たされ、
+  # 起動し直すと IP が変わって nginx（起動時に名前を解決する）が追えない。
+  # rust をこの名前空間に入れて、止めても宛先が残るようにする。
+  rustnet:
+    image: nginx:${BENCH_NGINX_VERSION:-1.29-alpine}
+    entrypoint: ['sleep', 'infinity']
+    init: true
+    ports:
+      - '127.0.0.1:${BENCH_RUST_PORT:-62501}:3001'
+
+  rust:
+    image: ${BENCH_RUST_IMAGE:-engawa-backend:local}
+    network_mode: 'service:rustnet'
+    environment:
+      CHERRYPICK_CONFIG_YML: /etc/engawa/rust.yml
+    volumes:
+      - ../demo/rust.yml:/etc/engawa/rust.yml:ro
+    depends_on:
+      rustnet:
+        condition: service_started
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    cpus: ${BENCH_RUST_CPUS:-1}
+
+  node:
+    image: nginx:${BENCH_NGINX_VERSION:-1.29-alpine}
+    volumes:
+      - ./node-stub.conf:/etc/nginx/conf.d/default.conf:ro
+    cpus: ${BENCH_NODE_CPUS:-1}
+
+  edge:
+    image: nginx:${BENCH_NGINX_VERSION:-1.29-alpine}
+    environment:
+      ENGAWA_NODE_HOST: node
+      ENGAWA_NODE_PORT: '3000'
+      ENGAWA_RUST_HOST: rustnet
+      ENGAWA_RUST_PORT: '3001'
+    volumes:
+      - ../demo/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../demo/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./bench-http.conf:/etc/nginx/conf.d/bench-http.conf:ro
+      - ../demo/templates:/etc/nginx/templates:ro
+      - ${BENCH_ENGAWA_DIR:?run.sh sets BENCH_ENGAWA_DIR}:/etc/nginx/engawa:ro
+    depends_on:
+      - rustnet
+      - node
+    ports:
+      - '127.0.0.1:${BENCH_EDGE_PORT:-62580}:80'
+    cpus: ${BENCH_EDGE_CPUS:-1}
+
+  k6:
+    image: ${BENCH_K6_IMAGE:-grafana/k6:2.4.0}
+    profiles: [load]
+    volumes:
+      - ./k6-overhead.js:/bench/k6-overhead.js:ro
+      - ./k6-probe.js:/bench/k6-probe.js:ro
+    cpus: ${BENCH_K6_CPUS:-2}

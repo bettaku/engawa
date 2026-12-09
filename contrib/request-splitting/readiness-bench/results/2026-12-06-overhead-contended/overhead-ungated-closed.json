@@ -1,0 +1,1 @@
+{"target": "http://edge/bench/ungated/api/ping", "mode": "closed", "rate": null, "vus": 32, "reqs": 101490, "rps": 5069.2, "failed": 0, "ms": {"p(95)": 17.195, "p(99)": 28.726, "max": 71.505, "avg": 6.125, "min": 0.091, "med": 4.503, "p(90)": 12.927}, "healthz_queries": 0}

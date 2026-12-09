@@ -1,0 +1,6 @@
+date: 2026-12-07T07:00:06Z (finished); overhead only, same window for every variant; other sessions' containers also running
+llm-orchestration-db-1 4.17%
+engawa-baseline-web-1 3.91%
+c15-bench-redis-1 2.94%
+engawa-baseline-db-1 2.66%
+c15-bench-db-1 1.72%

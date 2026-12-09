@@ -1,0 +1,1 @@
+{"target": "http://edge/api/ping", "mode": "open", "rate": 200, "vus": null, "reqs": 4001, "rps": 200, "failed": 0, "ms": {"avg": 1.625, "min": 0.299, "med": 1.379, "p(90)": 2.626, "p(95)": 3.294, "p(99)": 6.981, "max": 23.58}, "healthz_queries": 4001}

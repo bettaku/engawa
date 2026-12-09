@@ -1,0 +1,4 @@
+.work/
+# failover の生の記録（要求ごとの JSONL）は大きいので残さない。集計の *.json・事象の時刻（*.events.jsonl）・meta.txt を残す
+results/*/*.jsonl
+!results/*/*.events.jsonl

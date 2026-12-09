@@ -1,0 +1,1 @@
+{"target": "http://edge/bench/node/api/ping", "mode": "open", "rate": 200, "vus": null, "reqs": 4000, "rps": 199.8, "failed": 0, "ms": {"p(95)": 8.051, "p(99)": 39.928, "max": 153.093, "avg": 2.473, "min": 0.176, "med": 0.687, "p(90)": 4.254}, "healthz_queries": 0}
