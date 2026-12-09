@@ -6,6 +6,7 @@
 
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { coreSeries, judgeWebCpu } from './cpu-pinned.mjs';
 
 const MiB = 1024 * 1024;
 const round = (v, d = 2) => (v == null || Number.isNaN(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
@@ -34,6 +35,7 @@ async function summarizeOne(prefix) {
 
 	const okReqs = Math.round(k6.total.reqs * (1 - (k6.total.failedRate ?? 0)));
 	const containers = {};
+	let webPinnedSuspect = null;
 	for (const c of ['web', 'db', 'redis']) {
 		const i0 = at('idle_start', c), i1 = at('idle_end', c);
 		const m0 = at('measure_start', c), m1 = at('measure_end', c);
@@ -47,16 +49,13 @@ async function summarizeOne(prefix) {
 		const netUsec = Math.max(0, rawUsec - idleRate * dt);
 		const during = rows.filter(r => r.container === c && r.ts >= m0.ts && r.ts <= m1.ts);
 		const anon = during.map(r => r.anon);
-		// 1スレッドを使い切った状態（0.95〜1.6 コア。上限はGCの補助スレッドの分）だった秒数の合計。
-		// 2026-11-24 の i_auth 25rps で、web が約57秒 1 コアに張り付き、DB は暇なまま要求が詰まった
-		let pinnedSec = 0;
-		for (let k = 1; k < during.length; k++) {
-			const dts = during[k].ts - during[k - 1].ts;
-			const coresK = dts > 0 ? (during[k].cpu - during[k - 1].cpu) / 1e6 / dts : 0;
-			if (coresK >= 0.95 && coresK <= 1.6) pinnedSec += dts;
-		}
+		// 1スレッドを使い切った状態（0.95〜1.6 コア）だった秒数と、CPU の上限に当たった秒数（cpu-pinned.mjs）。
+		// 張り付きの印は Node 版にだけ付ける。Rust 版（マルチスレッド）の 1〜1.6 コアは正当な負荷でありうる
+		const cpu = judgeWebCpu(coreSeries(during), { target: env.target, webCpus: c === 'web' ? env.webCpus : env.dbCpus });
+		if (c === 'web') webPinnedSuspect = cpu.suspect;
 		containers[c] = {
-			singleCorePinnedSec: round(pinnedSec, 1),
+			singleCorePinnedSec: round(cpu.singleCorePinnedSec, 1),
+			cpuLimitSec: c === 'redis' ? null : round(cpu.cpuLimitSec, 1),
 			idleCores: round(idleRate / 1e6, 4),
 			idleCoresBefore: round(idleBefore / 1e6, 4),
 			idleCoresAfter: idleAfter == null ? null : round(idleAfter / 1e6, 4),
@@ -93,7 +92,7 @@ async function summarizeOne(prefix) {
 
 	// 疑わしい計測。判定や比較に使う前に、ログ（.web.log）と samples を確かめる
 	const suspect = [];
-	if (containers.web.singleCorePinnedSec >= 10) suspect.push(`web pinned at 1 core for ${containers.web.singleCorePinnedSec}s`);
+	if (webPinnedSuspect) suspect.push(webPinnedSuspect);
 	if (k6.total.droppedIterations > k6.total.reqs * 0.01) suspect.push(`dropped ${k6.total.droppedIterations} (>1%)`);
 	if ((k6.total.failedRate ?? 0) > 0.01) suspect.push(`failed ${round(k6.total.failedRate * 100, 2)}%`);
 	// 待機区間に web が 1コア近く動いていた（チャートの保存など）と、待機分の差し引きが計測区間の CPU を超えて 0 になる。
