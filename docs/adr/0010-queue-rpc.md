@@ -183,7 +183,7 @@ deliver と同じ並列128で、同じジョブを2通りで処理して比べ�
 | stalled | Rust workerをkillしてNode workerがstalled回収するか（逆も）。`stc`カウントの扱い | 確認（2026-12-09、c18）。4つの組み合わせ（殺す側 × 回収する側）とも回収して完了した。回収後の `attemptsMade` は0のまま、完了時は `atm`=1・`ats`=2 で、SDK による差はない。`stc` は見ていない。Rust の worker は `WorkerEvent::Stalled` を出さない（発見2） |
 | retry・backoff | `attempts`、fixed/exponential backoff、`settings.backoffStrategy`（JS関数）をRustで再実装したときの一致 | 一部確認（2026-12-09、c18）。`attempts` と fixed backoff、使い切ったときの failed と `failedReason`、`UnrecoverableError` 相当（Rust は `Error::Unrecoverable`）で再試行しないことは、4つの組み合わせで一致。exponential と custom backoff は未確認 |
 | delayed | `delay`オプション、`job.moveToDelayed(token)`相当のRust APIの有無と互換 | 一部確認（2026-12-09、c18）。`delay` 1500ms のジョブは、4つの組み合わせとも1505〜1572ms後に処理された。`moveToDelayed` は未確認 |
-| scheduler | `upsertJobScheduler`/`getJobSchedulers`/`removeJobScheduler`のキー体系。Nodeが登録した定期ジョブをRust workerが実行するか、二重登録にならないか | キー体系は同じ（2026-12-06、静的）。cronの計算ライブラリと`tz`の既定が違う（「3つの版のLuaスクリプトの差分」の条件3）。実機は未確認 |
+| scheduler | `upsertJobScheduler`/`getJobSchedulers`/`removeJobScheduler`のキー体系。Nodeが登録した定期ジョブをRust workerが実行するか、二重登録にならないか | キー体系は同じ（2026-12-06、静的）。cronの計算ライブラリと`tz`の既定が違う（「3つの版のLuaスクリプトの差分」の条件3）。次回時刻の計算は、同じ`tz`を渡せば実用上そろう（2026-12-24、「定期ジョブの次回時刻の比較」）。スケジューラーを実際に動かした確認は未実行 |
 | 失敗・完了の保持 | `removeOnComplete`/`removeOnFail`（`{age,count}`と`true`）の解釈の一致。`UnrecoverableError`相当の扱い | 一部確認（2026-12-09、c18）。`removeOnComplete: true` で消えたあと、同じ jobId を入れ直すともう一度処理される。消える前に同じ jobId を入れても1件にまとまる。4つの組み合わせで同じ。`{age,count}` と `removeOnFail` は未確認 |
 | 管理API | `getJobCounts`/`getJobs`/`getJob`/`getJobLogs`/`clean`/`promoteJobs`/`job.retry`/`promote`/`remove`/`queue.remove(jobId)`/`getMetrics`/`isPaused`/`obliterate`の網羅。管理画面（`admin/queue/*`）とbull-board系の互換 | 未確認 |
 | QueueEvents | 両SDKが同じevents streamを読み書きするか（完了・失敗・進捗イベントの混在観測） | 一部確認（2026-12-09、c18）。Rust の worker が回収したときも、events stream に `stalled` が書かれた。QueueEvents での混在の観測はしていない |
@@ -345,6 +345,34 @@ Node の `Queue` を一度も開かずに、Rust の `add` だけでキューを
 - ただし、**今の Engawa のキューを Rust から開くことはできない**（発見1）。フェーズ5で Rust がキューを直接扱うなら、prefix の変更とキューの移し替えを先に設計する必要がある。決定案3（Rust 版は BullMQ のキーを読み書きしない）と、内部RPC の方式は、この結果の影響を受けない。
 - 未確認のもの: pause・resume の混在（c17 の条件1。今回は流していない）、custom・exponential backoff、`moveToDelayed`、ロックの期間を超える Rust の処理、スケジューラー、limiter、管理API、metrics、`removeOnFail` と `{age,count}`、`addBulk`、priority、Rust の `close(timeout)`、Node 6.x との混在。
 
+## 定期ジョブの次回時刻の比較（2026-12-24）
+
+「互換が崩れる条件」の3にある、cron の計算ライブラリと `tz` の既定の違いを確かめた。どちらも、SDK がスケジューラーで使う関数をそのまま呼んだ（Node は `bullmq` 5.61.0 の `getNextMillis`（`cron-parser` 4.9.0）、Rust は `bullmq-official` 1.5.4 の `next_cron_millis`（`croner` 5.0.1））。Redis は使わず、次回時刻の計算だけを比べた。手順は `packages/backend-rs/poc-queue/node/cron-compare.mjs`。
+
+- 対象: `REPEATABLE_SYSTEM_JOB_DEF` の14件が使う7種類の pattern。
+- 基準時刻: 2027年の1年を約5時間おき、時差の切り替えの前後26時間を10分おき・前後90分を1分おき。1つの pattern につき、切り替えのない地域で1,746点、ある地域で3,646点。
+- 環境: macOS arm64、Node.js 26.12.1、Rust 1.100.0。
+
+| タイムゾーン | 両方に同じ `tz` を渡す | どちらにも渡さない（Node のプロセスの TZ だけを変える。**今の Engawa の呼び方**） |
+| --- | --- | --- |
+| UTC | 全部一致 | 全部一致 |
+| Asia/Tokyo | 全部一致 | 日次の3種類（`0 0`・`0 3`・`0 4`）が**全点で不一致** |
+| Europe/Berlin、America/New_York | 全部一致 | 同上 |
+| America/Santiago | `0 0 * * *` だけ、454点で不一致（下） | 同上 |
+| Australia/Lord_Howe（時差が30分単位） | 全部一致 | 同上。`30 * * * *`・`55 * * * *` も、時差が UTC+10:30 の間は不一致 |
+
+- **同じ `tz` を渡せば、2つのライブラリは実用上そろう。** 違ったのは、夏時間の開始で0時が存在しない日だけだった。Santiago の 2027-09-05 は 0:00 が 1:00 に飛ぶ。Rust は飛んだ先（1:00）に実行し、Node はその日を飛ばして翌日の 0:00 にする。
+- **`tz` を渡さないと、サーバーの TZ が UTC でない限り日次ジョブがずれる。** Node はプロセスのローカル時刻、Rust は UTC で解釈するため。`REPEATABLE_SYSTEM_JOB_DEF` のコメントは「毎日午前4時（最も人の少ない時間帯）」のように、ローカル時刻を想定している。
+
+**`tz` を明示する場合の Node 版への影響**（要判断#4）
+
+- (a) `tz` を `UTC` に固定: サーバーの TZ が UTC なら何も変わらない。UTC でなければ、日次ジョブ7件（`resyncCharts`・`cleanCharts`・`aggregateRetention`・`clean`・`bakeBufferedReactions`・`cleanRemoteNotes`・`autoDeleteNotes`）の実行時刻が、その時差の分だけ動く。
+- (b) プロセスの TZ を読み取って `tz` に渡す（`Intl.DateTimeFormat().resolvedOptions().timeZone`）: Node 版の実行時刻は変わらない。Rust 版が登録・計算するときも、保存された `tz` を使うのでそろう。TZ の違う複数のプロセスが登録すると、最後に登録したものになる。
+- (c) 設定項目にする: 運用者が選べる。設定が1つ増える。
+- 公式の Docker イメージで動かす場合の TZ と、本番（systemd）のサーバーの TZ は確かめていない。
+
+**未確認**: 登録済みのスケジューラーに後から `tz` を足したときの、Redis 上の次回ジョブの置き換え。Rust の worker が Node の登録した `tz` つきのスケジューラーを続けて回すこと。
+
 ## 決定案
 
 1. **内部RPCの方式はUnix socket上のHTTP/JSONを第一候補とする**（ADR-0006 要判断#2の第一候補）。Node側は標準の`http.request`（`socketPath`）で依存を増やさず呼べ、Rust側はaxumがそのまま使える。呼び出し元認証はsocketのファイル権限＋共有シークレット（PoCの`x-internal-auth`）、trace IDは`x-trace-id`で渡す。gRPCは型の同期が問題になってから検討する。PoCの S1〜S5 は成立した。並列128での往復の費用は、平均で1件あたり約1.4〜3.8ms だった（2026-12-09、「並列128での往復の費用」）。
@@ -386,6 +414,7 @@ Node の `Queue` を一度も開かずに、Rust の `add` だけでキューを
 | 1 | 内部RPCの方式 | (a) Unix socket上のHTTP/JSON (b) TCP内部ネットワーク (c) gRPC | (a)。PoCを(a)で作った。並列128でも上乗せは1件あたり平均約1.4〜3.8ms で、(b)・(c)に替える理由は見つからなかった | 保留。第一候補は(a)。S1〜S5 は(a)で成立し、並列128の往復の費用も測った（2026-12-09）。決めるための材料は揃った | — |
 | 2 | RPCの期限とattempts/backoffの対応 | ジョブ種別ごとに決める | RPC timeoutは想定処理時間の上振れ分を含めて設定し、attempts≥2＋operation ID冪等を前提にする。処理のほとんどないジョブ（work 0ms）では、並列128でも RPC 全体の p99 が10ms未満だった（2026-12-09）。処理時間のあるジョブの上乗せ分の p99 は測っていないが、平均の上乗せは数msなので、期限は主に処理時間の上振れで決まる見込み | 保留（ジョブ移行ごとに決める） | — |
 | 3 | stalled再実行の扱い | `maxStalledCount`を上げる / reconcileで拾う | 現行1のまま（reconcileジョブの運用と整合）。stalled の回収は `attemptsMade` を増やさないので、`attempts` の残りは減らない（2026-12-09、Node・Rust とも同じ） | 保留（フェーズ4の対象ジョブを見て決める） | — |
+| 4 | 定期ジョブの`tz` | (a) `UTC`に固定 (b) プロセスのTZを明示して渡す (c) 設定項目にする (d) 今のまま渡さない（登録と計算をNode版だけに限る） | Rustがスケジューラーを扱う前に(b)。Node版の実行時刻を変えずに、両方の解釈をそろえられる。それまでは(d)のままで問題は起きない | 未決 | — |
 
 ## 出典
 
@@ -404,4 +433,4 @@ Node の `Queue` を一度も開かずに、Rust の `add` だけでキューを
 - `skipVersionCheck`・`QueueMeta.version`: <https://docs.bullmq.io/api/interfaces/v6.QueueBaseOptions.html>、<https://docs.bullmq.io/api/interfaces/v6.QueueMeta.html>
 - ジョブのRedis上の形式（`data`=JSON、`opts`=msgpack、addJob引数=msgpack）: <https://docs.bullmq.io/guide/jobs/job-data>、<https://redis.io/docs/latest/integrate/bullmq/>、<https://github.com/taskforcesh/bullmq/blob/master/python/bullmq/scripts.py>
 - 相互運用の実機確認と並列128の計測（2026-12-09）: `bullmq-official` 1.5.4（crates.io、ソースは `keys.rs` の `validate_prefix`、`worker.rs` の stalled の確認、`queue.rs` の `BULLMQ_VERSION`、`Cargo.toml` の依存）、`bullmq` 5.61.0（npm）、serde の yank は `cargo info serde`・`cargo update -p serde --dry-run` で確認。手順と結果は `packages/backend-rs/poc-queue/node/interop.mjs`・`rpc-bench.mjs`（結果の JSON はコミットしない）
-- 未確認: `close()`の呼び出し順によるforce無効化（第三者の報告のみ、要自前確認）、Rust SDKの`Job::move_to_delayed(timestamp)`（1.5.3にある。tokenは引数に取らず、ジョブが持つworkerのtokenを使う）とNodeの`moveToDelayed(timestamp, token)`の実機での一致、`croner`と`cron-parser`がEngawaの14のpatternで同じ時刻を返すか、stalled回収時の`stc`の値（`attemptsMade` は増えず `attemptsStarted` だけが増えることは、2026-12-09 に Node・Rust の4つの組み合わせで確かめた）
+- 未確認: `close()`の呼び出し順によるforce無効化（第三者の報告のみ、要自前確認）、Rust SDKの`Job::move_to_delayed(timestamp)`（1.5.3にある。tokenは引数に取らず、ジョブが持つworkerのtokenを使う）とNodeの`moveToDelayed(timestamp, token)`の実機での一致、stalled回収時の`stc`の値（`attemptsMade` は増えず `attemptsStarted` だけが増えることは、2026-12-09 に Node・Rust の4つの組み合わせで確かめた）

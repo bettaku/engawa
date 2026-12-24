@@ -282,7 +282,8 @@ PING='curl -si -X POST http://127.0.0.1:61980/api/ping -H Content-Type:\ applica
 
 本番の設定はリポジトリに無いため、適用は運用担当が行う。概略:
 
-1. engawa-backend を `127.0.0.1:3001` で systemd 起動し、**3001 がインターネットから届かないこと**を確認する。
+1. engawa-backend を `127.0.0.1:3001` で systemd 起動し、**3001 がインターネットから届かないこと**を確認する。Rust版は `0.0.0.0` で listen するので（`main.rs`）、ファイアウォールなどで塞ぐ。
+   - 設定ファイルを Node版と共用するときは、`PORT` で待ち受けるポートを分け、**`pidFile` と `socket` は Node版と別のパスにする（または外す）**。同じパスだと、Rust版が起動時と終了時に Node版のファイルを消し、socket の場合は Node版に接続が届かなくなる（[fault-injection.md](fault-injection.md) §6-2。コード確認、未実行）。確実なのは、Rust版に別の設定ファイルを `CHERRYPICK_CONFIG_YML` で渡すこと。
 2. `contrib/request-splitting/` の `proxy-common.conf`・`anon-gate.conf`・`routes.d/`・`routes-enabled/` を nginx コンテナの `/etc/nginx/engawa/` に見える形で配置する。
 3. `nginx-http.conf` を `http {}` から読み込ませる（Docker内から `web`/`rust` のサービス名で繋ぐなら `demo/templates/` のようにサーバー名を変える）。
 4. engawa の `server {}` に `include /etc/nginx/engawa/nginx-server.conf;` を足し、`nginx -t` → `nginx -s reload`。

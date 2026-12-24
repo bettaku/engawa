@@ -46,6 +46,27 @@
 - どちらが応答したか: `map $upstream_addr $engawa_impl`（末尾のポートで判定）→ 応答ヘッダー `X-Engawa-Impl`。振り分け経路だけ `engawa_split` 形式のアクセスログ（`impl=`/`upstream=`/`us=`/`urt=`/`rid=`。クエリ文字列は記録しない）。`X-Request-Id` を upstream へ送り、Rust版の `trace_id` と対応づける。
 - 認証情報のある要求をNode版へ逃がす匿名GET限定の振り分け（RUST-07）は、`if` + named location で経路ファイルに足す（runbook §9）。
 
+## 実装別メトリクスの収集方法（要判断#4の材料、2026-12-24）
+
+限定トラフィックの切り替え（RUST-07）で、経路ごと・実装ごとの**件数・応答時間・エラー率**を比べるための方法を並べる。
+
+| 案 | 取れるもの | 足りないもの | 費用 |
+| --- | --- | --- | --- |
+| (a) 振り分けログ（`engawa-split.log`）の集計 | 経路・`impl=`・状態コード・`rt=`・`urt=`・backup への切り替え（`upstream=`） | 振り分けていない経路（`location /`）は出ない。リアルタイムの監視にはならない | 集計スクリプトの対応だけ。本番の nginx に足すものはない（ログの設定は振り分けに含まれる） |
+| (b) nginx の exporter | 案によって違う。OSS の `stub_status` は全体の接続数・要求数だけで、実装別には取れない。upstream 別の統計を出す標準の status モジュールは商用版だけ。第三者のモジュール（VTS）なら取れる | VTS は組み込んだ nginx のイメージを自分で用意する | nginx の差し替えと、集める側（Prometheus など）の新設 |
+| (c) 各実装がメトリクスを出す | 実装の内側（DB の時間など）まで取れる | Node版・Rust版とも、今は出していない。**nginx が Node版へ戻した要求**は、経路の失敗として見えない | 両実装の変更と、集める側の新設 |
+| (d) Cloudflare | 利用者から見た件数・状態コード | どちらの実装かは、応答ヘッダー `X-Engawa-Impl` を Logpush の custom fields に足さないと分からない。使えるプランと費用は未確認。キャッシュに当たった要求も混ざる | Cloudflare 側の設定と、ログの保存先 |
+
+**推奨は (a)**（当初の案のまま）。RUST-07 の比較に要る項目がそろい、本番に足すものがない。本番の要求は平均0.20件/秒、`/api/emojis` は6.5日で143件（[baseline §4.7](../rust-migration/baseline/README.md)）で、常設のメトリクス基盤を入れても、短い時間の比較には件数が足りない。(b)・(c) は、割合を上げてアラートが要る段階で見直す。
+
+**本番の既存のログ（`engawa_metrics`）との関係**
+
+- `engawa_metrics` は combined と同じ並びに `$request_time` を足したもので、実装の区別はない。振り分けた経路は `location` の中の `access_log` が上の階層の設定を置き換えるので、**`engawa_metrics` には出なくなり、`engawa-split.log` だけに出る**。全体の件数を数えるときは両方を足す。両方に残すなら、経路ファイルに `engawa_metrics` の `access_log` も書く。
+- 切り替え前の Node版の値は `engawa_metrics` の `$request_time` から、切り替え後は `engawa_split` の `rt=` から取る。どちらも nginx が測った同じ変数なので比べられる。`urt=` は切り替え前の値がないので、前後の比較には使わない。
+- `engawa_split` は先頭に `$remote_addr` を記録する。`engawa_metrics` は IP を `-` にしてある。集計には使わないので、`-` に揃えることを勧める（未変更。実装のときに直す）。
+- 匿名GETの経路では、`impl=node` に**理由の違う要求**が混ざる: 認証情報があって最初から Node版へ送ったもの、readiness が落ちて回したもの、Rust版が失敗して backup へ移ったもの。3つめは `upstream=` に2件並ぶので分かるが、前の2つは今の書式では分けられない。書式に `$engawa_anon_get` を足せば分けられる（実装のときに足す）。
+- `scripts/rust-baseline/analyze-access-log.mjs` は `combined` と `json` しか読めない。実装では、`engawa_split` を読んで実装ごとに集計する形式を足す。
+
 ## 採用前に検証すること
 
 - `compose.split.yml` で、①振り分け（`X-Engawa-Impl: rust`）、②`/healthz`=503（依存障害）での自動切り戻し（`node`、ゲート経路）、③Rust版停止での自動切り戻し（`node`、ゲート+backup）、④復帰での自動復帰、⑤`routes-enabled` 差し替えでの手動切り戻し、⑥空にしたときの全経路Node版、を確認する（runbook §7）。
@@ -69,7 +90,7 @@
 | 1 | 「503だが応答はする」状態の扱い | (a) `/healthz`監視+手動切り戻し (b) `auth_request`で転送前に`/healthz`を照会 (c) 外部watchdogがroutes-enabledを自動操作 (d) Active health checkの前段を導入 | (b)。nginx標準モジュールだけで「readinessが落ちたらNode版へ戻る」を自動化できる。照会は1秒キャッシュで費用を抑える | **決定**: (b)。`auth_request`+`error_page`+`proxy_cache` で実装（`nginx-server.conf`・経路ファイル） | 2026-11-29 |
 | 2 | `X-Engawa-Impl` を公開応答で返すか | (a) 返す (b) Cloudflare/edgeで落とす (c) 内部向け応答だけ付ける | (a)。実装の識別は攻撃面を増やさず、確認の費用を下げる | 未決 | — |
 | 3 | `routes-enabled` 等の本番配置先 | `/etc/nginx/engawa/` 推奨。nginxコンテナへどう配置するかは本番の運用方法に合わせる | 同 | 未決 | — |
-| 4 | 実装別メトリクスの作り方 | (a) 振り分けログの集計 (b) 専用exporter/VTS等 | (a)。フェーズ1はログ集計で足りる。メトリクス基盤が決まれば載せ替え | 未決 | — |
+| 4 | 実装別メトリクスの作り方 | (a) 振り分けログの集計 (b) 専用exporter/VTS等 (c) 各実装がメトリクスを出す (d) Cloudflare のログ | (a)。フェーズ1・2はログ集計で足りる。比較と、既存のログとの関係は「実装別メトリクスの収集方法」。メトリクス基盤が決まれば載せ替え | 未決 | — |
 | 5 | upstream keepalive・`location /` を `engawa_node` 経由にするか | (a) 現行 `proxy_pass http://127.0.0.1:3000` のまま (b) upstream経由に揃える | (b)。実装判定のmapとkeepaliveが揃うが、現行動作を変えたくなければ(a)でも動く | 未決 | — |
 | 6 | readiness 照会（`/_engawa_ready_rust`）のキャッシュと timeout | (a) 現行（`proxy_cache_valid 200 503 1s`、`use_stale error timeout`、timeout は既定60秒）(b) `use_stale updating` だけ + `proxy_connect_timeout 1s`・`proxy_read_timeout 3s`（秒数は1秒のまま）(c) 現行に `updating` と `proxy_cache_background_update on`（と短い timeout）を足す (d) キャッシュなし | (b)。実測（手順書 §4.1）で一斉照会をなくし、停止からの復帰を約6.5秒→0秒、応答しないプロセスでも1〜2秒で Node版へ移った。(c) は `engawa-ready.log` に照会が残らなくなる。(d) は処理量が約4割に落ちる | 未決 | — |
 
@@ -77,5 +98,6 @@
 
 - 移行計画 `docs/RUST_BACKEND_MIGRATION_PLAN.md` §3.1・§7・§9・§12（確認日2026-11-29）。
 - nginx ドキュメント（確認日2026-11-29）: `upstream`（`backup`・`max_fails`・`fail_timeout`）<https://nginx.org/en/docs/http/ngx_http_upstream_module.html>、`proxy_next_upstream`（`non_idempotent` の意味）<https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_next_upstream>、`map` <https://nginx.org/en/docs/http/ngx_http_map_module.html>、`add_header`（`always`）<https://nginx.org/en/docs/http/ngx_http_headers_module.html>、`split_clients` <https://nginx.org/en/docs/http/ngx_http_split_clients_module.html>、`$request_id` <https://nginx.org/en/docs/http/ngx_http_core_module.html#var_request_id>、`error_page` <https://nginx.org/en/docs/http/ngx_http_core_module.html#error_page>、`auth_request` <https://nginx.org/en/docs/http/ngx_http_auth_request_module.html>、`proxy_cache`・`proxy_cache_use_stale`・`proxy_method` <https://nginx.org/en/docs/http/ngx_http_proxy_module.html>。
+- 実装別メトリクス（確認日2026-12-24）: `ngx_http_status_module` が商用版だけであること <https://nginx.org/en/docs/http/ngx_http_status_module.html>、`access_log` の継承 <https://nginx.org/en/docs/http/ngx_http_log_module.html#access_log>、Cloudflare Logpush の custom fields（応答ヘッダーの記録）<https://developers.cloudflare.com/logs/logpush/logpush-job/custom-fields/>。
 - `packages/backend-rs/src/http.rs`・`main.rs`（`/healthz`・`x-request-id`・終了時の待受を閉じる処理）、`packages/backend/src/server/HealthServerService.ts`・`ServerService.ts`、`contrib/nginx.sample.conf`（現行のproxy設定方針）。
 - **未確認**: 本番nginxの実設定・版、Cloudflare側の挙動、production相当のkeepalive効果、RUST-07の匿名GET条件の最終形（上の `if` 例は案）。

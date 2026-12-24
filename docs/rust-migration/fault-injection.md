@@ -31,7 +31,7 @@
 | 9 | 依存の遅延（数十〜数百msの追加遅延） | readiness・応答が遅れるが誤判定しない。打ち切りの期限を超える遅延は503、外すと200 | 自動: `latency_below_health_timeout_keeps_ready`（DB・Redisとも下り300ms）、`postgres_latency_above_health_timeout_reports_503_then_recovers`（DB 3s） | 成功（自動、2026-12-06。300msで`/healthz`は約0.92〜1.37sの200、遅延なしは約30ms。DB 3sで約2.0sの503） |
 | 10 | DBプール上限（`db.extra.max`）に到達 | 上限を超えたacquireは待機し、`acquire_timeout`（10s）で`PoolTimedOut`。解放後は即座に取れる | 自動: `postgres_pool_max_connections_is_enforced` | 成功（自動、2026-11-29） |
 | 11 | PostgreSQLサーバー側の接続上限（`max_connections`）到達 | 新規接続が`FATAL: sorry, too many clients already`（53300）で失敗。プールに接続がなければ`/healthz`は2sで503、DBを読む要求は`acquire_timeout`（10s）で500。プールが接続を持っていれば使い回して200。空きが出ればプロセスを再起動せずに戻る | 自動: `tests/pg_max_connections.rs`（専用のPostgreSQLが要る。§3-1）。Node版との比較は §4-4 | 成功（自動、2026-12-06。CIには未組み込み） |
-| 12 | Node版+Rust版の同時起動でRedis接続数が上限内 | 両者の接続数の合計がサーバー上限内に収まる（計画§6「合計で管理」） | 手動: §4-4（`CLIENT LIST`/`INFO clients`で計測）。Redis接続数の算出式はフェーズ2で要精緻化 | 未実行 |
+| 12 | Node版+Rust版の同時起動でPostgreSQL・Redisの接続数が上限内 | 両者の接続数の合計がサーバー上限内に収まる（計画§6「合計で管理」）。式は [connection-budget.md](connection-budget.md) §4 | 手動: `pg_stat_activity`・`CLIENT LIST` で計測（connection-budget.md §3） | 実測済み（手動、2026-12-06〜07、#430）。両方に負荷をかけてPostgreSQLは最大10+10、Redisは27+1（`clusterLimit: 1`）。**本番の上限・プロセス数は未確認**（connection-budget.md §4.3） |
 | 13 | SIGTERM（依存正常、処理中要求あり） | readinessを先に落とす→新規受付停止→in-flight drain→DB close→Redis QUIT→`pidFile`/`socket`削除→期限内に終了 | 自動: `binary_healthz_200_with_live_deps_then_sigterm` + `binary_sigterm_drains_in_flight_then_exits` | 成功（自動、2026-11-29） |
 | 14 | SIGTERM（依存停止中） | 同上。依存のcloseが期限を共有して打ち切られても終了する | 自動: `binary_deps_down_serves_ping_then_sigterm_exits_clean` | 成功（自動、2026-11-29） |
 | 15 | SIGINT | SIGTERMと同じ終了処理 | 自動: `binary_sigint_exits_clean` | 成功（自動、2026-11-29） |
@@ -185,7 +185,7 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 | 項目 | Node版（現行） | Rust版 |
 | --- | --- | --- |
 | readinessの判定 | `readyRef` + DB `SELECT 1` + **Redis 5接続の`PING`**（[HealthServerService.ts](../../packages/backend/src/server/HealthServerService.ts)） | `ready` + DB `SELECT 1` + Redis **1接続**の`PING` |
-| ヘルスチェックのタイムアウト | **なし**。依存が応答しないと`/healthz`自体がぶら下がる可能性（ioredisの`ping`にcommandTimeoutを既定で掛けていない） | 依存ごとに2s（`HEALTH_CHECK_TIMEOUT`）。DB+Redisで最悪約4sで503 |
+| ヘルスチェックのタイムアウト | **なし**。依存が応答しないと`/healthz`も応答しない（§6-2 で部品ごとに実測） | 依存ごとに2s（`HEALTH_CHECK_TIMEOUT`）。DB+Redisで最悪約4sで503 |
 | SIGTERM時のreadiness | `readyRef`は落ちない。shutdown hooksでDB/Redisを切った後に503になるだけで、「先に落とす」順序はない | 先に`ready=false`→503にしてから受付停止・drain（[main.rs](../../packages/backend-rs/src/main.rs)） |
 | drainの期限 | **なし**。Nest `enableShutdownHooks`→`dispose()`→`allSettled()`→DB/Redis切断→`CHERRYPICK_SHUTDOWN` warning→`process.exit()`（[GlobalModule.ts](../../packages/backend/src/GlobalModule.ts)、[entry.ts](../../packages/backend/src/boot/entry.ts)）。詰まった要求で止まりうる | `ENGAWA_SHUTDOWN_TIMEOUT_MS`（既定30000）で打ち切り。DB close・Redis QUITも同じ期限を共有 |
 | `pidFile` | 起動時に書くが**終了時に消さない**（`unlink`なし。master.ts:76） | `PidFileGuard`で正常終了・初期化失敗のどちらでも削除 |
@@ -202,22 +202,42 @@ SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に N
 
 | 条件 | 状態 |
 | --- | --- |
-| 依存停止・再接続を検証 | **一部済み・残り未実行**。再接続は`pg_terminate_backend`/`CLIENT KILL`で自動化済み（CIで実行）。ADR-0009のPoCで「停止→再開→200」は実機確認済み。プロセス停止→再開の往復・ログ・Node比較の実測は§4-1の手動実施待ち |
-| SIGTERMを検証 | **自動化済み・実行結果はCI待ち**。readiness先行→受付停止→drain→期限→後始末の一連を結合試験で固定 |
-| 接続上限を検証 | **一部済み・残り未実行**。プール上限（#10）とサーバー側上限（#11、2026-12-06）は自動化済み。#11 はCIに未組み込みで、専用のPostgreSQLを立ててローカルで流す。Node+Rust合計（#12）は手動実施待ち |
+| 依存停止・再接続を検証 | **満たす**。接続の切断からの再接続（`pg_terminate_backend`/`CLIENT KILL`）、プロセスの停止→再開、遅延の注入を自動化し、CI（`cargo test`・`chaos`ジョブ）で成功（2026-12-24 の develop、`8a8ce5170a`） |
+| SIGTERMを検証 | **満たす**。readiness先行→受付停止→drain→期限→後始末の一連を結合試験で固定し、CIで成功（同上） |
+| 接続上限を検証 | **満たす（隔離環境）**。プール上限（#10）はCIで、サーバー側上限（#11）は専用のPostgreSQLを立ててローカルで成功（CIには未組み込み）。Node+Rust合計（#12）は手動で実測済み。本番の値に当てはめた確認は、適用のときに行う |
 | 無変更の旧版へ戻せる | **成立**。Rust版は未配備で、Node版は無変更のまま動く。Rustプロセスを起動しない/止めるだけで旧版のみの状態に戻る |
 
-**判定**: 自動試験がCIで合格し、§4-1・§4-4の手動実測が記録されれば、フェーズ1の進む条件は満たせる見込み。執筆時点では「未実行」が残るため**条件は未確定**。特に #9（遅延）と #12（接続数の合計管理）は実測手段の確立が別作業になる（§6-1）。
+**判定（2026-12-24 更新）**: 隔離環境で確かめられる範囲では、フェーズ1の進む条件を満たす。残るのは、本番の値での接続数の確認（[connection-budget.md](connection-budget.md) §4.3）、#11 のCIへの組み込み、#18（SIGKILL、手動・未実行）、§6-2 の判断。
 
 ### 6-1. 残課題（別カード向け）
 
 - ~~CI上で依存の停止→再開・遅延注入を再現する仕組み~~ → c20 で `chaos` ジョブとして追加した（§3）。
 - Redisの応答タイムアウト: `commandTimeout`未設定のとき、Rust版は redis-rs 既定の500msでコマンドを打ち切る（ioredis は既定で打ち切らない）。Node版と揃えるか（`response_timeout`を明示的に`None`にする）、500msを仕様とするか、`HEALTH_CHECK_TIMEOUT`に合わせるかは判断待ち。
-- Node版+Rust版のRedis接続数の合計管理の測定式と上限値の確定（計画§6・ADR-0005「接続数」）。
+- ~~Node版+Rust版の接続数の合計管理の測定式~~ → [connection-budget.md](connection-budget.md)（#430）。本番の上限値の記入（§4.3）は運用側に残る。
 
 ### 6-2. Node版との差分（判断待ち）
 
-- `/healthz`への依存別タイムアウト導入、drain期限、`pidFile`削除をNode版にも入れるか。混在期間の挙動差として許容するか。
+2026-12-24 に、選択肢と推奨をまとめた。**どれも未決定**で、Node版のコードは変えていない。
+
+| # | 判断すること | 選択肢 | 推奨 |
+| --- | --- | --- | --- |
+| 1 | Node版の`/healthz`のタイムアウト | (a) 現状のまま、呼ぶ側（監視・プロキシ）の timeout で補う (b) 依存ごとに打ち切って503を返す（Rust版と同じ2s） | **(b)**。Rust版の戻り先はNode版なので、依存が止まったときに「Node版も不健全」と短い時間で分かる必要がある。変更は`HealthServerService`だけで済む。下の注意の対策を入れる |
+| 2 | Node版のdrain | (a) 現状のまま、運用で補う（[request-splitting.md](request-splitting.md) §5、systemdの`TimeoutStopSec`） (b) drainに期限を付ける (c) readinessを先に落としてから受付を止め、期限も付ける | **(a)**。Node版の停止は全経路が止まる保守作業として扱うことにしてあり、振り分けのゲートはNode版の`/healthz`を見ないので、(c)の効果は今の構成では出ない。Node版を複数並べて入れ替えるようになったら(c)を検討する |
+| 3 | Node版の`pidFile` | (a) 現状のまま（終了時に消さない） (b) 終了時に、中身が自分のPIDのときだけ消す | **(a)**。上流のMisskeyも消さない（2026-12-24 に`develop`で確認）。古いファイルが残る点は手順書に書いてある |
+| 4 | Rust版の`pidFile`・`socket` | (a) 手順書で「Node版と別のパスにする」と定める (b) Rust版が、中身が自分のPIDでない`pidFile`を消さないようにする (c) 両方 | **(c)**。下の「衝突」を参照。(a)は[request-splitting.md](request-splitting.md) §8 に書いた。(b)はRust版の変更で、未実施 |
+
+**`/healthz`が決着するまでの時間（2026-12-24、部品での実測）**: Node版が使う`ioredis` 5.8.1・`pg` 8.16.3を既定の設定（`pg`は`statement_timeout: 10000`だけ指定）で、手元の偽サーバーにつないで、`PING`と`SELECT 1`が決着するまでを1回ずつ測った（macOS arm64、Node.js 26.12.1）。Node版そのものの`/healthz`では測っていない。
+
+| 依存の状態 | 決着までの時間 |
+| --- | --- |
+| Redisが停止（接続拒否） | 約10.5s で失敗（`maxRetriesPerRequest`の既定20回の再接続を使い切る） |
+| Redisが接続済みのまま無応答 | 25s 待っても決着しない |
+| PostgreSQLが停止（接続拒否） | すぐ失敗 |
+| PostgreSQLが新しい接続を受けるが無応答 | 45s 待っても決着しない（`statement_timeout`はサーバー側の期限なので、応答しないサーバーには効かない） |
+
+- **1の(b)の注意**: Node版はイベントループが数秒以上止まることがある（[baseline](baseline/README.md) §4.6）。止まりが解けた直後はタイマーが先に動くので、依存が正常でもタイムアウトと判定しうる。タイムアウトしたら`setImmediate`を1回挟んで結果を見直すなど、止まりを依存の異常と取り違えない作りにする。Dockerイメージの`HEALTHCHECK`（5s間隔、20回失敗で unhealthy）は`/healthz`を使うので、この判定の影響を受ける。
+- **2の補足**: `GlobalModule`の終了処理の`allSettled()`は、本番では何も待たない。`trackPromise`はテストのときだけPromiseを記録する（`config/environment.ts`の`trackPromises: isTest`）。後回しにした処理は、本番の終了時に待たれずに切れうる。
+- **衝突（コード確認、未実行）**: Rust版はNode版と同じ設定ファイルを読める。`pidFile`が設定されていると、Rust版は起動時にNode版のファイルを自分のPIDで上書きし、終了時に中身を確かめずに消す（`main.rs`の`PidFileGuard`）。`socket`が設定されていると、Rust版は起動時にNode版のsocketを消して同じパスでlistenし、終了時にも消すので、**Node版に新しい接続が届かなくなる**。
 
 ## 7. 検証環境
 
