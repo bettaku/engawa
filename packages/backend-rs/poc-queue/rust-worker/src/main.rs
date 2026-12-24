@@ -32,13 +32,17 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use tokio::net::UnixListener;
+use tokio::{net::UnixListener, sync::Notify};
 
 #[derive(Clone)]
 struct AppState {
     ops: Arc<Mutex<HashMap<String, Op>>>,
     token: String,
     log_path: String,
+    // op が done になったことを待っている呼び出しに知らせる（ポーリングの間隔を往復の費用に入れない）
+    done: Arc<Notify>,
+    // POC_QUIET=1 のとき、要求ごとの標準エラー出力と executions.jsonl への記録をしない（計測用）
+    quiet: bool,
 }
 
 struct Op {
@@ -87,6 +91,9 @@ fn now_ms() -> u64 {
 }
 
 fn log_event(state: &AppState, event: &str, op: &str, executions: u32) {
+    if state.quiet {
+        return;
+    }
     let line = serde_json::json!({
         "t": now_ms(),
         "event": event,
@@ -114,16 +121,18 @@ async fn post_job(
     if !authorized(&state, &headers) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    eprintln!(
-        "[rust-worker] POST /jobs op={} workMs={} dedup={} trace={}",
-        req.operation_id,
-        req.work_ms,
-        req.dedup,
-        headers
-            .get("x-trace-id")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("-")
-    );
+    if !state.quiet {
+        eprintln!(
+            "[rust-worker] POST /jobs op={} workMs={} dedup={} trace={}",
+            req.operation_id,
+            req.work_ms,
+            req.dedup,
+            headers
+                .get("x-trace-id")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("-")
+        );
+    }
 
     enum Action {
         Execute { executions: u32 },
@@ -185,6 +194,7 @@ async fn post_job(
                         op.finished_ms = Some(finished);
                     }
                     log_event(&work_state, "done", &work_op, executions);
+                    work_state.done.notify_waiters();
                 });
             }
 
@@ -201,10 +211,13 @@ async fn post_job(
     }
 }
 
-// 実行中の op が done になるまで、状態を定期的に見て待つ（ポーリング）。
+// 実行中の op が done になるまで待つ。完了の通知（Notify）で起き、取りこぼしに備えて
+// 50ms ごとにも状態を見る。通知は状態を見る前に登録するので、その間の完了も逃さない。
 async fn wait_until_done(state: &AppState, operation_id: &str) -> Result<(), StatusCode> {
     loop {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        let notified = state.done.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
         let status = {
             let ops = state
                 .ops
@@ -213,7 +226,10 @@ async fn wait_until_done(state: &AppState, operation_id: &str) -> Result<(), Sta
             ops.get(operation_id).map(|op| op.status)
         };
         match status {
-            Some("running") => continue,
+            Some("running") => {
+                let _ = tokio::time::timeout(Duration::from_millis(50), notified).await;
+                continue;
+            }
             Some(_) => return Ok(()),
             None => return Err(StatusCode::INTERNAL_SERVER_ERROR),
         }
@@ -292,6 +308,8 @@ async fn main() {
         ops: Arc::new(Mutex::new(HashMap::new())),
         token,
         log_path,
+        done: Arc::new(Notify::new()),
+        quiet: std::env::var("POC_QUIET").is_ok_and(|v| v == "1"),
     };
 
     let app = Router::new()

@@ -12,9 +12,10 @@
 poc-queue/
   rust-worker/    Rust製の「移行済みジョブ処理」。Unix socket上のHTTP/JSONサーバー（axum）
   node/           Node.js製のキュー管理。BullMQ Workerがprocessorから内部RPCを呼ぶ
+  interop-rust/   bullmq-official（Rust）の add・get・worker を行う CLI（c18 の相互運用の確認用）
 ```
 
-- `rust-worker`: `POST /jobs` でジョブ処理を実行する。`operationId` ごとに処理状態（`running`/`done`）と実行回数を保持し、`GET /operations/{id}` で結果を照会できる（計画 §9「operation IDで結果を照会」に対応）。`dedup` 指定時、実行中の同じoperation IDへの呼び出しは完了を待って結果を返す（attach）。実行のたびに `executions.jsonl` に記録するので、二重実行を数えられる。処理本体は `tokio::spawn` の detached task で実行する（axum/hyper はクライアント切断でハンドラの future を drop するため、ハンドラ内で処理を await すると切断と同時に止まる）。これにより、Node側がRPCタイムアウトで切断しても、または呼んだプロセスが死んでも、処理は完了まで継続する。
+- `rust-worker`: `POST /jobs` でジョブ処理を実行する。`operationId` ごとに処理状態（`running`/`done`）と実行回数を保持し、`GET /operations/{id}` で結果を照会できる（計画 §9「operation IDで結果を照会」に対応）。`dedup` 指定時、実行中の同じoperation IDへの呼び出しは完了を待って結果を返す（attach）。実行のたびに `executions.jsonl` に記録するので、二重実行を数えられる。処理本体は `tokio::spawn` の detached task で実行する（axum/hyper はクライアント切断でハンドラの future を drop するため、ハンドラ内で処理を await すると切断と同時に止まる）。これにより、Node側がRPCタイムアウトで切断しても、または呼んだプロセスが死んでも、処理は完了まで継続する。完了は `tokio::sync::Notify` で待つ（以前は 50ms ごとのポーリングで、往復のたびに最大 50ms が乗っていた）。`POC_QUIET=1` で、要求ごとの標準エラー出力と `executions.jsonl` への記録を止める（計測用）。
 - `node`: `Worker`（`queue:poc`）のprocessorが、Unix socket越しに `POST /jobs` を呼ぶ。`x-internal-auth`（呼び出し元認証）と `x-trace-id`（trace ID = job id）を送る。
 
 ## 前提
@@ -58,3 +59,31 @@ node poc.mjs        # S1〜S5を順に実行し、結果を results.json に書�
 `POC_SOCK` は Unix socket の長さの上限（macOS では約104バイト）より短いパスにする。長いと `path must be shorter than SUN_LEN` で起動に失敗する。
 
 Node側は、リポジトリの pnpm ワークスペースに入れずに `pnpm install --ignore-workspace` で入れる。
+
+## 並列128での往復の費用（c18）
+
+`node/rpc-bench.mjs` は、同じジョブを「Node の processor 内で待つだけ（local）」と「rust-worker に RPC で頼む（rpc）」で処理し、並列128での処理時間とスループットを比べる。rust-worker は自分で起動する（`POC_QUIET=1`、socket は `/tmp/engawa-poc-bench.sock`）。
+
+```sh
+(cd rust-worker && cargo build --release)
+cd node && node rpc-bench.mjs   # 結果は rpc-bench-results.json
+```
+
+`BENCH_JOBS`（既定 3000）、`BENCH_RUNS`（既定 5）、`BENCH_CONCURRENCY`（既定 128）、`BENCH_WORK_MS`（既定 `0,50`）で条件を変えられる。2026-12-09 の結果は ADR-0010「並列128での往復の費用」。
+
+## bullmq-official との相互運用（c18）
+
+`node/interop.mjs` は、投入側（Node `bullmq` 5.61.0 / Rust `bullmq-official`）× 処理側（同）の4つの組み合わせで、投入・処理・再試行・delay・jobId のまとめ・stalled の回収を確かめる。処理側はどちらも子プロセスで動かす（Node は `node/interop-worker.mjs`、Rust は `interop-rust` の `worker`）。
+
+```sh
+# bullmq-official 1.5.4 は yank 済みの serde 1.0.229 を完全一致で指定しているので、
+# Cargo.lock なしでは依存を解決できない。backend-rs の Cargo.lock を写してからビルドする。
+cp ../Cargo.lock interop-rust/Cargo.lock
+(cd interop-rust && cargo build --release)
+cd node && node interop.mjs     # 結果は interop-results.json。NG の件数を最後に出す
+```
+
+- prefix は `engawapoc`。`bullmq-official` は `:` を含む prefix を受け付けないので、本番と同じ `queue:<name>` は使えない（ADR-0010「相互運用の実機確認」の発見1）。
+- `INTEROP_ONLY=rust-node`（カンマ区切り）で組み合わせを絞り、`INTEROP_SKIP_STALLED=1` で stalled の試験を飛ばせる。`INTEROP_DEBUG=1` で、NG のときにジョブの hash と worker のイベントを出す。
+- 観測に使う Node の `Queue` は `skipMetasUpdate: true` で開き、meta に `version` を書かない。どちらの SDK がキューを作ったかを meta で見分けるため。
+- 2026-12-09 の結果は ADR-0010「相互運用の実機確認」。
