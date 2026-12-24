@@ -185,7 +185,7 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 | 項目 | Node版（現行） | Rust版 |
 | --- | --- | --- |
 | readinessの判定 | `readyRef` + DB `SELECT 1` + **Redis 5接続の`PING`**（[HealthServerService.ts](../../packages/backend/src/server/HealthServerService.ts)） | `ready` + DB `SELECT 1` + Redis **1接続**の`PING` |
-| ヘルスチェックのタイムアウト | **なし**。依存が応答しないと`/healthz`も応答しない（§6-2 で部品ごとに実測） | 依存ごとに2s（`HEALTH_CHECK_TIMEOUT`）。DB+Redisで最悪約4sで503 |
+| ヘルスチェックのタイムアウト | **なし**。依存が無応答だと`/healthz`も応答しないことがある（§6-2 で部品ごとに実測）。同時に別の確認が失敗すれば、`Promise.all`がそこで失敗して503を返す | 依存ごとに2s（`HEALTH_CHECK_TIMEOUT`）。DB+Redisで最悪約4sで503 |
 | SIGTERM時のreadiness | `readyRef`は落ちない。shutdown hooksでDB/Redisを切った後に503になるだけで、「先に落とす」順序はない | 先に`ready=false`→503にしてから受付停止・drain（[main.rs](../../packages/backend-rs/src/main.rs)） |
 | drainの期限 | **なし**。Nest `enableShutdownHooks`→`dispose()`→`allSettled()`→DB/Redis切断→`CHERRYPICK_SHUTDOWN` warning→`process.exit()`（[GlobalModule.ts](../../packages/backend/src/GlobalModule.ts)、[entry.ts](../../packages/backend/src/boot/entry.ts)）。詰まった要求で止まりうる | `ENGAWA_SHUTDOWN_TIMEOUT_MS`（既定30000）で打ち切り。DB close・Redis QUITも同じ期限を共有 |
 | `pidFile` | 起動時に書くが**終了時に消さない**（`unlink`なし。master.ts:76） | `PidFileGuard`で正常終了・初期化失敗のどちらでも削除 |

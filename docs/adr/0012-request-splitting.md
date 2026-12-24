@@ -62,9 +62,14 @@
 **本番の既存のログ（`engawa_metrics`）との関係**
 
 - `engawa_metrics` は combined と同じ並びに `$request_time` を足したもので、実装の区別はない。振り分けた経路は `location` の中の `access_log` が上の階層の設定を置き換えるので、**`engawa_metrics` には出なくなり、`engawa-split.log` だけに出る**。全体の件数を数えるときは両方を足す。両方に残すなら、経路ファイルに `engawa_metrics` の `access_log` も書く。
-- 切り替え前の Node版の値は `engawa_metrics` の `$request_time` から、切り替え後は `engawa_split` の `rt=` から取る。どちらも nginx が測った同じ変数なので比べられる。`urt=` は切り替え前の値がないので、前後の比較には使わない。
+- 比べるのは**匿名GET同士**にする。Rust版へ送るのは匿名GETだけなので、切り替え前の全GETと比べると条件が違う。
+  - 切り替え後: `engawa_split` の `impl=rust` の `rt=`（`$request_time`）。
+  - 切り替え前: **既存の `engawa_metrics` のログからは、匿名GETの基準を復元できない**（クエリも `Authorization` の有無も記録していない）。切り替えの前に、対象の経路を Node版のまま、匿名かどうかの判定（`$engawa_anon_get` の 0/1 だけ。認証情報そのものは書かない）と `$request_time` をログに残す期間を取り、`1` の要求だけを基準にする。このログの設定はまだない（実装のときに足す）。
+  - `urt=` は切り替え前に同じログを取っていれば比べられるが、利用者から見た時間は `rt=` なので、そちらを主にする。
 - `engawa_split` は先頭に `$remote_addr` を記録する。`engawa_metrics` は IP を `-` にしてある。集計には使わないので、`-` に揃えることを勧める（未変更。実装のときに直す）。
-- 匿名GETの経路では、`impl=node` に**理由の違う要求**が混ざる: 認証情報があって最初から Node版へ送ったもの、readiness が落ちて回したもの、Rust版が失敗して backup へ移ったもの。3つめは `upstream=` に2件並ぶので分かるが、前の2つは今の書式では分けられない。書式に `$engawa_anon_get` を足せば分けられる（実装のときに足す）。
+- 匿名GETの経路では、`impl=node` に**理由の違う要求**が混ざる: (1) 認証情報があって最初から Node版へ送ったもの、(2) readiness が落ちて回したもの、(3) Rust版を試して失敗し backup へ移ったもの、(4) (3) の後の `fail_timeout`（10秒）の間、Rust版を試さずに backup へ送ったもの。
+  - `upstream=` に2件並ぶので分かるのは (3) だけ。(4) は Node版だけが記録される。
+  - 書式に `$engawa_anon_get` を足せば (1) は分けられるが、(2) と (4) はどちらも匿名GETなので分けられない。理由ごとに数えるには、`@engawa_node` を通ったかどうかなど、転送の経路を示す値も書式に足す（どちらも実装のときに足す）。
 - `scripts/rust-baseline/analyze-access-log.mjs` は `combined` と `json` しか読めない。実装では、`engawa_split` を読んで実装ごとに集計する形式を足す。
 
 ## 採用前に検証すること

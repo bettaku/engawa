@@ -283,7 +283,11 @@ PING='curl -si -X POST http://127.0.0.1:61980/api/ping -H Content-Type:\ applica
 本番の設定はリポジトリに無いため、適用は運用担当が行う。概略:
 
 1. engawa-backend を `127.0.0.1:3001` で systemd 起動し、**3001 がインターネットから届かないこと**を確認する。Rust版は `0.0.0.0` で listen するので（`main.rs`）、ファイアウォールなどで塞ぐ。
-   - 設定ファイルを Node版と共用するときは、`PORT` で待ち受けるポートを分け、**`pidFile` と `socket` は Node版と別のパスにする（または外す）**。同じパスだと、Rust版が起動時と終了時に Node版のファイルを消し、socket の場合は Node版に接続が届かなくなる（[fault-injection.md](fault-injection.md) §6-2。コード確認、未実行）。確実なのは、Rust版に別の設定ファイルを `CHERRYPICK_CONFIG_YML` で渡すこと。
+   - **Rust版には専用の設定ファイルを `CHERRYPICK_CONFIG_YML` で渡し、`port: 3001` を書いて `socket` を外す。** `pidFile` は Node版と別のパスにするか、外す。
+   - 環境変数 `PORT` では分けられない。設定ファイルに `port` があればそちらが優先され、`PORT` は `port` がないときだけ使われる（Node版も同じ）。共用の設定に `port: 3000` があると、`PORT=3001` を渡しても 3000 で待ち受けようとする。
+   - `socket` があると Rust版は TCP で待ち受けない。同梱の nginx の設定は、readiness の照会も転送も `127.0.0.1:3001` に向けているので、Rust版に届かず、経路を有効にしても Node版が応答し続ける。Unix socket を使うなら、`nginx-http.conf` の upstream（`engawa_split`・`engawa_rust`）と、ポート番号で実装を判定する `$engawa_impl` の map も合わせて変える。
+   - Node版と同じ `pidFile`・`socket` のパスを使うと、Rust版が起動時と終了時に Node版のファイルを消し、`socket` の場合は Node版に接続が届かなくなる（[fault-injection.md](fault-injection.md) §6-2。コード確認、未実行）。
+   - 起動したら、経路を有効にする前に `curl -si http://127.0.0.1:3001/healthz` が 200 を返すことを確かめる。経路を有効にした後は、`X-Engawa-Impl: rust` が返ることを確かめる（§3）。
 2. `contrib/request-splitting/` の `proxy-common.conf`・`anon-gate.conf`・`routes.d/`・`routes-enabled/` を nginx コンテナの `/etc/nginx/engawa/` に見える形で配置する。
 3. `nginx-http.conf` を `http {}` から読み込ませる（Docker内から `web`/`rust` のサービス名で繋ぐなら `demo/templates/` のようにサーバー名を変える）。
 4. engawa の `server {}` に `include /etc/nginx/engawa/nginx-server.conf;` を足し、`nginx -t` → `nginx -s reload`。
