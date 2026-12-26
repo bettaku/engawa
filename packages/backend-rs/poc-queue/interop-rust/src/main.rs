@@ -8,6 +8,9 @@
 //   poc-queue-interop open <queue> <prefix>     指定の prefix で Queue を開けるかだけを確かめる
 //   poc-queue-interop worker <queue>            worker を動かし、イベントを1行1件の JSON で出す。
 //                                               標準入力が閉じたら close(10000) して終わる
+//   poc-queue-interop cron                      cron の次回時刻を計算する（Redis は使わない）。標準入力の
+//                                               「<tz>\t<pattern>\t<基準のepoch ms>」1行ごとに、次回の
+//                                               epoch ms か `ERR <理由>` を1行出す。tz が `-` なら指定なし
 //
 // spec-json: {"name": "...", "data": {...}, "opts": {"jobId", "attempts", "backoffFixed",
 //             "delay", "removeOnComplete"}}
@@ -21,12 +24,14 @@
 // INTEROP_CONCURRENCY、INTEROP_LOCK_MS、INTEROP_STALLED_MS、INTEROP_MAX_STALLED。
 
 use std::{
+    io::Write,
     process::ExitCode,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use bullmq::{
     Error, Job, Queue, QueueOptions, Worker, WorkerOptions,
+    job_scheduler::next_cron_millis,
     options::RedisConnectionOptions,
     types::{BackoffStrategy, RemoveOnFinish},
     worker::{CancellationToken, WorkerEvent},
@@ -206,6 +211,28 @@ async fn cmd_worker(queue: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// 定期ジョブの次回時刻を、SDK がスケジューラーで使う関数（`next_cron_millis`）でそのまま計算する。
+fn cmd_cron() -> std::io::Result<()> {
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    for line in std::io::stdin().lines() {
+        let line = line?;
+        let mut cols = line.split('\t');
+        let (Some(tz), Some(pattern), Some(Ok(ms))) =
+            (cols.next(), cols.next(), cols.next().map(str::parse))
+        else {
+            writeln!(out, "ERR bad input")?;
+            continue;
+        };
+        match next_cron_millis(pattern, ms, (tz != "-").then_some(tz), None) {
+            Ok(Some(next)) => writeln!(out, "{next}")?,
+            Ok(None) => writeln!(out, "ERR none")?,
+            Err(e) => writeln!(out, "ERR {e}")?,
+        }
+    }
+    out.flush()?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -215,6 +242,7 @@ async fn main() -> ExitCode {
         "get" => cmd_get(arg(1), arg(2)).await,
         "open" => cmd_open(arg(1), arg(2)).await,
         "worker" => cmd_worker(arg(1)).await,
+        "cron" => cmd_cron().map_err(|e| Error::InvalidConfig(e.to_string())),
         _ => {
             eprintln!("usage: poc-queue-interop add|get|open|worker <queue> ...");
             return ExitCode::from(2);

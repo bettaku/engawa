@@ -35,7 +35,7 @@ export BENCH_ENGAWA_DIR="${BENCH_ENGAWA_DIR:-$(cat "$work/current" 2>/dev/null |
 dc() { docker compose -p "$BENCH_PROJECT" -f "$here/compose.yml" "$@"; }
 now() { python3 -c 'import time; print(time.time())'; }
 
-# contrib/request-splitting の本番用断片を写し、照会キャッシュの秒数だけ書き換える。
+# contrib/request-splitting の本番用断片（1x と同じ設定）を写し、照会のキャッシュの設定を書き換える。
 prepare() {
 	local cache="$1" dir="$work/engawa-cache$1"
 	rm -rf "$dir" && mkdir -p "$dir/routes-enabled"
@@ -61,16 +61,20 @@ prepare() {
 	# u: 期限切れの照会を更新している間、ほかの要求は古い結果を使い（updating）、
 	# 更新は要求を待たせずに裏で行う（background_update）
 	if [ "$updating" = 1 ]; then
-		sed -i.bak 's/^\tproxy_cache_use_stale error timeout;$/\tproxy_cache_use_stale error timeout updating;\n\tproxy_cache_background_update on;/' "$dir/nginx-server.conf"
+		sed -i.bak 's/^\tproxy_cache_use_stale updating;$/\tproxy_cache_use_stale error timeout updating;\n\tproxy_cache_background_update on;/' "$dir/nginx-server.conf"
 		grep -q $'^\tproxy_cache_background_update on;$' "$dir/nginx-server.conf"
-	fi
-	if [ "$strict" = 1 ]; then
-		sed -i.bak 's/^\tproxy_cache_use_stale error timeout;$/\tproxy_cache_use_stale updating;/' "$dir/nginx-server.conf"
+	elif [ "$strict" = 0 ]; then
+		# 印なし: 変更前の設定（照会が失敗したら古い結果を使う）
+		sed -i.bak 's/^\tproxy_cache_use_stale updating;$/\tproxy_cache_use_stale error timeout;/' "$dir/nginx-server.conf"
+		grep -q $'^\tproxy_cache_use_stale error timeout;$' "$dir/nginx-server.conf"
+	else
 		grep -q $'^\tproxy_cache_use_stale updating;$' "$dir/nginx-server.conf"
 	fi
-	# t: 照会に短い timeout を付ける（既定は connect・read とも60秒）
-	if [ "$short_timeout" = 1 ]; then
-		sed -i.bak 's/^\tproxy_method GET;$/&\n\tproxy_connect_timeout 1s;\n\tproxy_read_timeout 3s;/' "$dir/nginx-server.conf"
+	# t・x 以外は、照会の短い timeout を外して既定（connect・read とも60秒）に戻す
+	if [ "$short_timeout" = 0 ]; then
+		sed -i.bak -e '/^\tproxy_connect_timeout 1s;$/d' -e '/^\tproxy_read_timeout 3s;$/d' "$dir/nginx-server.conf"
+		[ "$(grep -c $'^\tproxy_read_timeout' "$dir/nginx-server.conf")" = 0 ]
+	else
 		grep -q $'^\tproxy_read_timeout 3s;$' "$dir/nginx-server.conf"
 	fi
 	rm -f "$dir/nginx-server.conf.bak"
