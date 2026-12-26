@@ -185,7 +185,7 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 | 項目 | Node版（現行） | Rust版 |
 | --- | --- | --- |
 | readinessの判定 | `readyRef` + DB `SELECT 1` + **Redis 5接続の`PING`**（[HealthServerService.ts](../../packages/backend/src/server/HealthServerService.ts)） | `ready` + DB `SELECT 1` + Redis **1接続**の`PING` |
-| ヘルスチェックのタイムアウト | **なし**。依存が無応答だと`/healthz`も応答しないことがある（§6-2 で部品ごとに実測）。同時に別の確認が失敗すれば、`Promise.all`がそこで失敗して503を返す | 依存ごとに2s（`HEALTH_CHECK_TIMEOUT`）。DB+Redisで最悪約4sで503 |
+| ヘルスチェックのタイムアウト | 全体で2s（`HEALTH_CHECK_TIMEOUT`、2026-12-26 に追加。確認は同時に走る）。それより前は期限がなく、依存が無応答だと`/healthz`も応答しないことがあった（§6-2 で部品ごとに実測） | 依存ごとに2s（`HEALTH_CHECK_TIMEOUT`）。DB+Redisで最悪約4sで503 |
 | SIGTERM時のreadiness | `readyRef`は落ちない。shutdown hooksでDB/Redisを切った後に503になるだけで、「先に落とす」順序はない | 先に`ready=false`→503にしてから受付停止・drain（[main.rs](../../packages/backend-rs/src/main.rs)） |
 | drainの期限 | **なし**。Nest `enableShutdownHooks`→`dispose()`→`allSettled()`→DB/Redis切断→`CHERRYPICK_SHUTDOWN` warning→`process.exit()`（[GlobalModule.ts](../../packages/backend/src/GlobalModule.ts)、[entry.ts](../../packages/backend/src/boot/entry.ts)）。詰まった要求で止まりうる | `ENGAWA_SHUTDOWN_TIMEOUT_MS`（既定30000）で打ち切り。DB close・Redis QUITも同じ期限を共有 |
 | `pidFile` | 起動時に書くが**終了時に消さない**（`unlink`なし。master.ts:76） | `PidFileGuard`で正常終了・初期化失敗のどちらでも削除 |
@@ -196,7 +196,7 @@ curl -i localhost:61812/healthz                    # 200に復帰（自動再接
 
 SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に Node版で実測した（[request-splitting.md](request-splitting.md) §5「Node版の停止・再起動を伴うときの注意」）。表のとおり readiness を先に落とす順序はなく、drain の期限もなかった。
 
-**差分として残るもの**（このカードの範囲外）: Node版の`/healthz`に依存ごとのタイムアウトがない点、Node版のdrainに期限がない点、Node版の`pidFile`が消えない点。Rust版の仕様を「正」とするか、Node版へ逆輸入するかは別途判断（§6-2）。
+**差分として残すもの**（2026-12-26 に決定、§6-2）: Node版のdrainに期限がない点、Node版の`pidFile`が消えない点。
 
 ## 6. フェーズ1の進む条件に対する評価
 
@@ -207,7 +207,7 @@ SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に N
 | 接続上限を検証 | **満たす（隔離環境）**。プール上限（#10）はCIで、サーバー側上限（#11）は専用のPostgreSQLを立ててローカルで成功（CIには未組み込み）。Node+Rust合計（#12）は手動で実測済み。本番の値に当てはめた確認は、適用のときに行う |
 | 無変更の旧版へ戻せる | **成立**。Rust版は未配備で、Node版は無変更のまま動く。Rustプロセスを起動しない/止めるだけで旧版のみの状態に戻る |
 
-**判定（2026-12-24 更新）**: 隔離環境で確かめられる範囲では、フェーズ1の進む条件を満たす。残るのは、本番の値での接続数の確認（[connection-budget.md](connection-budget.md) §4.3）、#11 のCIへの組み込み、#18（SIGKILL、手動・未実行）、§6-2 の判断。
+**判定（2026-12-24 更新）**: 隔離環境で確かめられる範囲では、フェーズ1の進む条件を満たす。残るのは、本番の値での接続数の確認（[connection-budget.md](connection-budget.md) §4.3）、#11 のCIへの組み込み、#18（SIGKILL、手動・未実行）。§6-2 は 2026-12-26 に決めた。
 
 ### 6-1. 残課題（別カード向け）
 
@@ -215,18 +215,22 @@ SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に N
 - Redisの応答タイムアウト: `commandTimeout`未設定のとき、Rust版は redis-rs 既定の500msでコマンドを打ち切る（ioredis は既定で打ち切らない）。Node版と揃えるか（`response_timeout`を明示的に`None`にする）、500msを仕様とするか、`HEALTH_CHECK_TIMEOUT`に合わせるかは判断待ち。
 - ~~Node版+Rust版の接続数の合計管理の測定式~~ → [connection-budget.md](connection-budget.md)（#430）。本番の上限値の記入（§4.3）は運用側に残る。
 
-### 6-2. Node版との差分（判断待ち）
+### 6-2. Node版との差分（2026-12-26 に決定）
 
-2026-12-24 に、選択肢と推奨をまとめた。**どれも未決定**で、Node版のコードは変えていない。
+2026-12-24 に選択肢と推奨をまとめ、2026-12-26 に**4つとも推奨のとおりに決めた**。
 
-| # | 判断すること | 選択肢 | 推奨 |
+- 1の(b): 実装した（`HealthServerService`）。偽の依存を使った単体テストで、無応答なら2sで503、イベントループが期限より長く止まっても応答が届いていれば200になることを確かめた。本物のRedis・PostgreSQLを無応答にした確認は未実行。
+- 2・3の(a): Node版は変えない。
+- 4の(c): Rust版は、終了時に中身が自分のPIDのときだけ`pidFile`を消す（`PidFileGuard`、単体テストあり）。起動時の上書きは変わらないので、**パスを分けることは引き続き必要**。
+
+| # | 判断すること | 選択肢 | 推奨（＝決定） |
 | --- | --- | --- | --- |
 | 1 | Node版の`/healthz`のタイムアウト | (a) 現状のまま、呼ぶ側（監視・プロキシ）の timeout で補う (b) 依存ごとに打ち切って503を返す（Rust版と同じ2s） | **(b)**。Rust版の戻り先はNode版なので、依存が止まったときに「Node版も不健全」と短い時間で分かる必要がある。変更は`HealthServerService`だけで済む。下の注意の対策を入れる |
 | 2 | Node版のdrain | (a) 現状のまま、運用で補う（[request-splitting.md](request-splitting.md) §5、systemdの`TimeoutStopSec`） (b) drainに期限を付ける (c) readinessを先に落としてから受付を止め、期限も付ける | **(a)**。Node版の停止は全経路が止まる保守作業として扱うことにしてあり、振り分けのゲートはNode版の`/healthz`を見ないので、(c)の効果は今の構成では出ない。Node版を複数並べて入れ替えるようになったら(c)を検討する |
 | 3 | Node版の`pidFile` | (a) 現状のまま（終了時に消さない） (b) 終了時に、中身が自分のPIDのときだけ消す | **(a)**。上流のMisskeyも消さない（2026-12-24 に`develop`で確認）。古いファイルが残る点は手順書に書いてある |
-| 4 | Rust版の`pidFile`・`socket` | (a) 手順書で「Node版と別のパスにする」と定める (b) Rust版が、中身が自分のPIDでない`pidFile`を消さないようにする (c) 両方 | **(c)**。下の「衝突」を参照。(a)は[request-splitting.md](request-splitting.md) §8 に書いた。(b)はRust版の変更で、未実施 |
+| 4 | Rust版の`pidFile`・`socket` | (a) 手順書で「Node版と別のパスにする」と定める (b) Rust版が、中身が自分のPIDでない`pidFile`を消さないようにする (c) 両方 | **(c)**。下の「衝突」を参照。(a)は[request-splitting.md](request-splitting.md) §8 に書いた。(b)も実施した |
 
-**`/healthz`が決着するまでの時間（2026-12-24、部品での実測）**: Node版が使う`ioredis` 5.8.1・`pg` 8.16.3を既定の設定（`pg`は`statement_timeout: 10000`だけ指定）で、手元の偽サーバーにつないで、`PING`と`SELECT 1`が決着するまでを1回ずつ測った（macOS arm64、Node.js 26.12.1）。Node版そのものの`/healthz`では測っていない。
+**`/healthz`が決着するまでの時間（2026-12-24、部品での実測）**: Node版が使う`ioredis` 5.8.1・`pg` 8.16.3を既定の設定（`pg`は`statement_timeout: 10000`だけ指定）で、手元の偽サーバーにつないで、`PING`と`SELECT 1`が決着するまでを1回ずつ測った（macOS arm64、Node.js 26.12.1）。Node版そのものの`/healthz`では測っていない。期限を入れる前の値で、いまは2sで打ち切る。
 
 | 依存の状態 | 決着までの時間 |
 | --- | --- |
@@ -237,7 +241,7 @@ SIGTERM 時の受付停止・drain・終了までの時間は、2026-12-05 に N
 
 - **1の(b)の注意**: Node版はイベントループが数秒以上止まることがある（[baseline](baseline/README.md) §4.6）。止まりが解けた直後はタイマーが先に動くので、依存が正常でもタイムアウトと判定しうる。タイムアウトしたら`setImmediate`を1回挟んで結果を見直すなど、止まりを依存の異常と取り違えない作りにする。Dockerイメージの`HEALTHCHECK`（5s間隔、20回失敗で unhealthy）は`/healthz`を使うので、この判定の影響を受ける。
 - **2の補足**: `GlobalModule`の終了処理の`allSettled()`は、本番では何も待たない。`trackPromise`はテストのときだけPromiseを記録する（`config/environment.ts`の`trackPromises: isTest`）。後回しにした処理は、本番の終了時に待たれずに切れうる。
-- **衝突（コード確認、未実行）**: Rust版はNode版と同じ設定ファイルを読める。`pidFile`が設定されていると、Rust版は起動時にNode版のファイルを自分のPIDで上書きし、終了時に中身を確かめずに消す（`main.rs`の`PidFileGuard`）。`socket`が設定されていると、Rust版は起動時にNode版のsocketを消して同じパスでlistenし、終了時にも消すので、**Node版に新しい接続が届かなくなる**。
+- **衝突（コード確認、未実行）**: Rust版はNode版と同じ設定ファイルを読める。`pidFile`が設定されていると、Rust版は起動時にNode版のファイルを自分のPIDで上書きし、終了時に消す。2026-12-26 からは、その後にNode版が書き直していれば消さない（`main.rs`の`PidFileGuard`）。`socket`が設定されていると、Rust版は起動時にNode版のsocketを消して同じパスでlistenし、終了時にも消すので、**Node版に新しい接続が届かなくなる**。
 
 ## 7. 検証環境
 

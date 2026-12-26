@@ -11,6 +11,32 @@ import { DI } from '@/di-symbols.js';
 import { readyRef } from '@/boot/ready.js';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 
+/**
+ * 依存（Redis・PostgreSQL）の確認を打ち切る時間。Rust版の`HEALTH_CHECK_TIMEOUT`と同じ値にする。
+ * ioredisとpgは、接続したまま応答しない相手を既定では待ち続ける。
+ */
+export const HEALTH_CHECK_TIMEOUT = 2000;
+
+/**
+ * `checks`が`ms`以内に終わらなければ失敗にする。
+ *
+ * イベントループが止まっていた直後は、届いている応答を読む前にタイマーが先に動く。
+ * それを依存の異常と取り違えないよう、`setImmediate`を1回挟み、受信の処理を先に済ませてから失敗にする。
+ */
+async function withTimeout(checks: Promise<unknown>, ms: number): Promise<void> {
+	let timer: NodeJS.Timeout | undefined;
+	try {
+		await Promise.race([
+			checks,
+			new Promise<never>((_, reject) => {
+				timer = setTimeout(() => setImmediate(() => reject(new Error('health check timed out'))), ms);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 @Injectable()
 export class HealthServerService {
 	constructor(
@@ -36,7 +62,7 @@ export class HealthServerService {
 	@bindThis
 	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void) {
 		fastify.get('/', async (request, reply) => {
-			reply.code(await Promise.all([
+			reply.code(await withTimeout(Promise.all([
 				new Promise<void>((resolve, reject) => readyRef.value ? resolve() : reject()),
 				this.redis.ping(),
 				this.redisForPub.ping(),
@@ -44,7 +70,7 @@ export class HealthServerService {
 				this.redisForTimelines.ping(),
 				this.redisForReactions.ping(),
 				this.db.query('SELECT 1'),
-			]).then(() => 200, () => 503));
+			]), HEALTH_CHECK_TIMEOUT).then(() => 200, () => 503));
 			reply.header('Cache-Control', 'no-store');
 		});
 

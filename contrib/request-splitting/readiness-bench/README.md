@@ -43,7 +43,7 @@ cd contrib/request-splitting/readiness-bench
 ./run.sh failover 1x term # (b)。term | kill | redis | pause
 ```
 
-`<cache>` の書き方（`/_engawa_ready_rust` に入れる設定。基準は feb306c151 時点の `nginx-server.conf`）:
+`<cache>` の書き方（`/_engawa_ready_rust` に入れる設定。2026-12-26 からの `nginx-server.conf` は `1x` と同じ。それより前は `1`）:
 
 | 値 | 設定 |
 | --- | --- |
