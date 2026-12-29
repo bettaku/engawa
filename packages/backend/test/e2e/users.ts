@@ -7,6 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { inspect } from 'node:util';
+import { vi } from 'vitest';
 import { api, post, role, signup, successfulApiCall, uploadFile } from '../utils.js';
 import type * as misskey from 'cherrypick-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -883,7 +884,12 @@ describe('ユーザー', () => {
 	test('のピン止めユーザーを取得することができる', async () => {
 		await successfulApiCall({ endpoint: 'admin/update-meta', parameters: { pinnedUsers: [bob.username, `@${carol.username}`] }, user: root });
 		const parameters = {} as const;
-		const response = await successfulApiCall({ endpoint: 'pinned-users', parameters, user: alice });
+		// サーバー設定の変更はRedisのPub/Subを経て反映されるので、update-metaの応答の直後にはまだ見えないことがある
+		const response = await vi.waitFor(async () => {
+			const users = await successfulApiCall({ endpoint: 'pinned-users', parameters, user: alice });
+			assert.strictEqual(users.length, 2);
+			return users;
+		}, { timeout: 5000 });
 		const expected = await Promise.all([bob, carol].map(u => show(u.id, alice)));
 		assert.deepStrictEqual(response, expected);
 	});

@@ -167,6 +167,25 @@ describe('RoleService', () => {
 		await app.close();
 	});
 
+	describe('assign / unassign', () => {
+		test('ロールのlastUsedAtの更新が終わるまで待つ', async () => {
+			const [user, role] = await Promise.all([createUser(), createRole()]);
+			const update = rolesRepository.update.bind(rolesRepository);
+			let finished = 0;
+			vi.spyOn(rolesRepository, 'update').mockImplementation(async (...args) => {
+				const result = await update(...args);
+				finished++;
+				return result;
+			});
+
+			await roleService.assign(user.id, role.id);
+			expect(finished).toBe(1);
+
+			await roleService.unassign(user.id, role.id);
+			expect(finished).toBe(2);
+		});
+	});
+
 	describe('getUserPolicies', () => {
 		test('instance default policies', async () => {
 			const user = await createUser();

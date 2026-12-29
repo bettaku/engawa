@@ -611,11 +611,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			userId: userId,
 		});
 
-		this.rolesRepository.update(roleId, {
+		this.globalEventService.publishInternalEvent('userRoleAssigned', toRoleAssignmentEventRef(created));
+
+		await this.rolesRepository.update(roleId, {
 			lastUsedAt: new Date(),
 		});
-
-		this.globalEventService.publishInternalEvent('userRoleAssigned', toRoleAssignmentEventRef(created));
 
 		const user = await this.usersRepository.findOneByOrFail({ id: userId });
 
@@ -654,11 +654,11 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 		await this.roleAssignmentsRepository.delete(existing.id);
 
-		this.rolesRepository.update(roleId, {
+		this.globalEventService.publishInternalEvent('userRoleUnassigned', toRoleAssignmentEventRef(existing));
+
+		await this.rolesRepository.update(roleId, {
 			lastUsedAt: now,
 		});
-
-		this.globalEventService.publishInternalEvent('userRoleUnassigned', toRoleAssignmentEventRef(existing));
 
 		if (moderator) {
 			const [user, role] = await Promise.all([
