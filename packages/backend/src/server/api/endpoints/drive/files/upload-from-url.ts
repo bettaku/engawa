@@ -9,6 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { DriveService } from '@/core/DriveService.js';
+import { ApiLoggerService } from '@/server/api/ApiLoggerService.js';
 
 export const meta = {
 	tags: ['drive'],
@@ -46,15 +47,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private driveFileEntityService: DriveFileEntityService,
 		private driveService: DriveService,
 		private globalEventService: GlobalEventService,
+		private apiLoggerService: ApiLoggerService,
 	) {
 		super(meta, paramDef, async (ps, user, _1, _2, _3, _4, ip, headers) => {
-			this.driveService.uploadFromUrl({ url: ps.url, user, folderId: ps.folderId, sensitive: ps.isSensitive, force: ps.force, comment: ps.comment, requestIp: ip, requestHeaders: headers }).then(file => {
-				this.driveFileEntityService.pack(file, { self: true }).then(packedFile => {
-					this.globalEventService.publishMainStream(user.id, 'urlUploadFinished', {
-						marker: ps.marker,
-						file: packedFile,
-					});
+			// 取得には時間がかかるので、完了を待たずに応答する。結果はストリームで知らせる
+			this.driveService.uploadFromUrl({ url: ps.url, user, folderId: ps.folderId, sensitive: ps.isSensitive, force: ps.force, comment: ps.comment, requestIp: ip, requestHeaders: headers }).then(async file => {
+				const packedFile = await this.driveFileEntityService.pack(file, { self: true });
+				this.globalEventService.publishMainStream(user.id, 'urlUploadFinished', {
+					marker: ps.marker,
+					file: packedFile,
 				});
+			}).catch(err => {
+				// 応答は返したあとなので、ここで受けないと処理されないPromiseの失敗になる
+				this.apiLoggerService.logger.error(`Failed to upload from URL: ${err}`, { url: ps.url, userId: user.id, e: err });
 			});
 		});
 	}
