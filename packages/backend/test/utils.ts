@@ -338,24 +338,16 @@ export const uploadFile = async (user?: UserToken, { path, name, blob }: UploadO
 	};
 };
 
-export const uploadUrl = async (user: UserToken, url: string): Promise<misskey.entities.DriveFile> => {
-	const marker = Math.random().toString();
-
-	const catcher = makeStreamCatcher(
-		user,
-		'main',
-		(msg) => msg.type === 'urlUploadFinished' && msg.body.marker === marker,
-		(msg) => msg.body.file,
-		60 * 1000,
-	);
-
-	await api('drive/files/upload-from-url', {
-		url,
-		marker,
-		force: true,
-	}, user);
-
-	return catcher;
+/**
+ * test/resources/ のファイルをドライブに上げ、そのDriveFileを返す（失敗したらその場でテストを落とす）。
+ * 添付するファイルが要るだけのテストは、外部のサイトから取得せずにこれを使う
+ * @param user User
+ */
+export const uploadDriveFile = async (user: UserToken, options: UploadOptions = {}): Promise<misskey.entities.DriveFile> => {
+	const { status, body } = await uploadFile(user, options);
+	assert.strictEqual(status, 200, inspect(body));
+	assert.ok(body);
+	return body;
 };
 
 export function connectStream<C extends keyof misskey.Channels>(user: UserToken, channel: C, listener: (message: Record<string, any>) => any, params?: misskey.Channels[C]['params']): Promise<WebSocket> {

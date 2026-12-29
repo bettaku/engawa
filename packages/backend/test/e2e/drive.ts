@@ -6,6 +6,8 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { readFile } from 'node:fs/promises';
+import Fastify, { type FastifyInstance } from 'fastify';
 import { api, makeStreamCatcher, post, signup, uploadFile } from '../utils.js';
 import type * as misskey from 'cherrypick-js';
 
@@ -13,17 +15,29 @@ describe('Drive', () => {
 	let alice: misskey.entities.SignupResponse;
 	let bob: misskey.entities.SignupResponse;
 
+	// URLからの取得元。外部のサイトに頼らないよう、test/resources/ のファイルをここから配る
+	// （プライベートアドレスへの接続を拒むのはNODE_ENV=productionのときだけなので、テストサーバーからは届く）
+	let fileServer: FastifyInstance;
+	let fileServerUrl: string;
+
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
 		bob = await signup({ username: 'bob' });
+
+		const jpg = await readFile(new URL('../resources/192.jpg', import.meta.url));
+		fileServer = Fastify();
+		fileServer.get('/192.jpg', (_, reply) => reply.type('image/jpeg').send(jpg));
+		fileServer.get('/unavailable.jpg', (_, reply) => reply.code(503).send('unavailable'));
+		fileServerUrl = await fileServer.listen({ host: '127.0.0.1', port: 0 });
 	}, 1000 * 60 * 2);
 
-	test('ファイルURLからアップロードできる', async () => {
-		// utils.js uploadUrl の処理だがAPIレスポンスも見るためここで同様の処理を書いている
+	afterAll(async () => {
+		await fileServer.close();
+	});
 
+	/** URLからのアップロードを頼み、APIの応答と、完了の通知で届いたファイルを返す */
+	async function uploadFromUrl(url: string) {
 		const marker = Math.random().toString();
-
-		const url = 'https://raw.githubusercontent.com/kokonect-link/cherrypick/develop/packages/backend/test/resources/192.jpg';
 
 		const catcher = makeStreamCatcher(
 			alice,
@@ -38,11 +52,29 @@ describe('Drive', () => {
 			force: true,
 		}, alice);
 
-		const file = await catcher;
+		return { res, file: await catcher };
+	}
+
+	test('ファイルURLからアップロードできる', async () => {
+		const { res, file } = await uploadFromUrl(`${fileServerUrl}/192.jpg`);
 
 		assert.strictEqual(res.status, 204);
 		assert.strictEqual(file.name, '192.jpg');
 		assert.strictEqual(file.type, 'image/jpeg');
+	});
+
+	test('ファイルURLの取得に失敗しても、サーバーは動き続ける', async () => {
+		const failed = await api('drive/files/upload-from-url', {
+			url: `${fileServerUrl}/unavailable.jpg`,
+			force: true,
+		}, alice);
+
+		// 取得は応答のあとに進むので、失敗してもAPIは成功を返す
+		assert.strictEqual(failed.status, 204);
+
+		// 失敗が処理されないと、テストサーバーのプロセスごと落ちる
+		const { file } = await uploadFromUrl(`${fileServerUrl}/192.jpg`);
+		assert.strictEqual(file.name, '192.jpg');
 	});
 
 	test('ローカルからアップロードできる', async () => {
