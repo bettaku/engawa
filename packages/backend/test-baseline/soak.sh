@@ -45,6 +45,22 @@ if ! (set +o pipefail; docker logs "$web" 2>/dev/null | grep -qm1 '^ELD'); then
 	exit 1
 fi
 
+# 計測が途中で失敗して set -e で抜けた場合も、記録のループと取得中のプロセスを止める。
+# sampler の起動の失敗でもログの収集が残らないよう、何かを動かす前に登録する
+logs=
+sampler=
+capture=
+stop_capture() {
+	local status=$?
+	[ -z "$sampler" ] || docker exec "$sampler" pkill -f "sampler.sh loop 1 /$OUT/cgroup.tsv" 2>/dev/null || true
+	kill ${capture:+"$capture"} ${logs:+"$logs"} 2>/dev/null || true
+	pkill -f "prof-capture.mjs --seconds 600 --out $OUT" 2>/dev/null || true
+	pkill -f "docker logs -f $web" 2>/dev/null || true
+	wait ${capture:+"$capture"} ${logs:+"$logs"} 2>/dev/null || true
+	return "$status"
+}
+trap stop_capture EXIT
+
 # プロセスが起動してからの ELD 行・遅いクエリ・chart の保存・Mark-Compact のログを、soak の間ずっと残す。
 # 各計測の .web.log は計測の区間だけなので、計測の合間に起きた保存や最初に遅くなった時刻はこちらで追う
 (
@@ -63,7 +79,6 @@ printf 'ts\tlabel\tcontainer\tcpu_usec\tanon_bytes\tnr_throttled\tthrottled_usec
 docker exec -d "$sampler" sh /sampler.sh loop 1 "/$OUT/cgroup.tsv" "web=$web" "db=$db" "redis=$redis" vm=/
 
 # 10分ごとのプロファイル。soak が終わったら止める
-capture=
 if [ "$PROFILE" = 1 ]; then
 	(
 		n=1
@@ -76,18 +91,6 @@ if [ "$PROFILE" = 1 ]; then
 	) &
 	capture=$!
 fi
-# 計測が途中で失敗して set -e で抜けた場合も、記録のループと取得中のプロセスを止める
-stop_capture() {
-	local status=$?
-	docker exec "$sampler" pkill -f "sampler.sh loop 1 /$OUT/cgroup.tsv" 2>/dev/null || true
-	kill ${capture:+"$capture"} "$logs" 2>/dev/null || true
-	pkill -f "prof-capture.mjs --seconds 600 --out $OUT" 2>/dev/null || true
-	pkill -f "docker logs -f $web" 2>/dev/null || true
-	wait ${capture:+"$capture"} "$logs" 2>/dev/null || true
-	return "$status"
-}
-trap stop_capture EXIT
-
 scenarios=(emojis_anon meta_anon ltl_anon notes_show_anon users_show_anon htl_auth i_auth notifications_auth mix)
 for c in $(seq 1 "$CYCLES"); do
 	for s in "${scenarios[@]}"; do

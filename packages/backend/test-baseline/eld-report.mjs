@@ -93,13 +93,19 @@ const cg = await (async () => {
 const hasCg = (cg.web?.length ?? 0) > 0;
 const cgIn = (name, s, e) => (cg[name] ?? []).filter(x => x.e > s && x.s < e);
 const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
-// ELD の1行が表す区間（前の行から）に重なる web の抑制。区間の端は1秒の粒度でずれうる
+// ELD の1行が表す区間（前の行から）に重なる web の抑制。区間の端は1秒の粒度でずれうる。
+// cgroup の採取は soak の開始からなので、採取の範囲の外は 0 ではなく未計測（null）にする
 const throttleOf = (e, prev) => {
-	const xs = cgIn('web', prev?.t ?? e.t - 1000, e.t);
-	return { ms: sum(xs, x => x.ms), nr: sum(xs, x => x.nr), cores: Math.max(0, ...xs.map(x => x.cores)), vm: Math.max(0, ...cgIn('vm', prev?.t ?? e.t - 1000, e.t).map(x => x.cores)) };
+	const s = prev?.t ?? e.t - 1000;
+	const xs = cgIn('web', s, e.t);
+	if (xs.length === 0) return null;
+	// ms は行の区間と重なる割合で按分する（区間の全体を数えると、隣の行と重複する）。
+	// nr は重なりの有無を見るための値なので、按分しない
+	const share = (x) => (Math.min(x.e, e.t) - Math.max(x.s, s)) / (x.e - x.s);
+	return { ms: sum(xs, x => x.ms * share(x)), nr: sum(xs, x => x.nr), cores: Math.max(0, ...xs.map(x => x.cores)), vm: Math.max(0, ...cgIn('vm', s, e.t).map(x => x.cores)) };
 };
 if (hasCg) for (const [k, e] of eld.entries()) e.th = throttleOf(e, eld[k - 1]);
-const thText = (e) => (e.th ? `  web の抑制: ${Math.round(e.th.ms)}ms/${e.th.nr}回  web ${e.th.cores.toFixed(2)}コア  VM ${e.th.vm.toFixed(2)}コア` : '');
+const thText = (e) => (!hasCg ? '' : e.th == null ? '  web の抑制: 未計測' : `  web の抑制: ${Math.round(e.th.ms)}ms/${e.th.nr}回  web ${e.th.cores.toFixed(2)}コア  VM ${e.th.vm.toFixed(2)}コア`);
 
 // ---- 集計 ----
 const t0 = eld[0].t;
@@ -143,7 +149,10 @@ const cgCols = (w) => {
 	if (!hasCg || k < 0 || windows[k].t == null) return '';
 	const inWin = (x) => x.s >= windows[k].t && x.s < (windows[k + 1]?.t ?? Infinity);
 	const web = cg.web.filter(inWin), vm = (cg.vm ?? []).filter(inWin);
-	return ` ${String(sum(web, x => x.nr)).padStart(8)} ${(sum(web, x => x.ms) / 1000).toFixed(1).padStart(9)} ${(vm.length ? sum(vm, x => x.cores) / vm.length : 0).toFixed(2).padStart(10)}`;
+	if (web.length === 0) return `${'-'.padStart(9)}${'-'.padStart(10)}${'-'.padStart(11)}`;
+	// 採取の間隔は一定ではないので、VM の平均は区間の長さで重みを付ける
+	const vmCores = sum(vm, x => x.cores * (x.e - x.s)) / sum(vm, x => x.e - x.s);
+	return ` ${String(sum(web, x => x.nr)).padStart(8)} ${(sum(web, x => x.ms) / 1000).toFixed(1).padStart(9)} ${(vm.length ? vmCores.toFixed(2) : '-').padStart(10)}`;
 };
 for (const w of ['(soak開始前)', ...windows.map(x => x.window)]) {
 	const es = byWin.get(w) ?? [];
@@ -156,7 +165,7 @@ for (const w of ['(soak開始前)', ...windows.map(x => x.window)]) {
 // 遅延の大きさごとに、同じ区間に web の CPU の抑制があったかを数える。重なりは同時に起きたことだけを示し、
 // 抑制が遅延の原因とは限らない（CPU を使い切るほど処理が溜まれば、抑制も遅延も増える）
 if (hasCg) {
-	const inSoak = eld.filter(e => e.t >= (windows[0]?.t ?? 0) && e.t >= cg.web[0].s && e.t <= cg.web.at(-1).e);
+	const inSoak = eld.filter(e => e.t >= (windows[0]?.t ?? 0) && e.th != null);
 	console.log('\n=== 遅延と web の CPU の抑制の重なり（計測の開始以降の ELD の行）===');
 	console.log('maxMs          行数   抑制あり  割合   抑制の中央値(ms)  web コアの中央値');
 	const med = (xs) => (xs.length ? xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)] : 0);
