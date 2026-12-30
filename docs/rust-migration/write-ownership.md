@@ -157,7 +157,7 @@ Rust 版の参照がこれらの行を読むとき、行がなければ作るの
 
 ### 5.4 note_outbox への登録（2行、フェーズ4までに決める）
 
-`NoteOutboxService.insert`・`cancelUnstarted`。ノート操作を Rust 版が持つとき、業務の書き込みと同じトランザクションで `note_outbox` に書くのか、ADR-0011 の汎用 outbox（`operation_outbox`）に書くのかが、ADR-0011 の要判断 #1 の決定待ちである。claim と実行（`run` など8行）は、どちらの場合も中継・ジョブの管理として Node.js 版に残す（`periodic`）。
+`NoteOutboxService.insert`・`cancelUnstarted`。ノート操作を Rust 版が持つとき、業務の書き込みと同じトランザクションで `note_outbox` に書くのか、ADR-0011 の汎用 outbox（`operation_outbox`）に書くのかが、ADR-0011 の要判断 #1 の決定待ちだった。2026-12-26 に汎用新表（`operation_outbox`）を作ると決まったので、前提はそろった。既存の `note_outbox` への登録をどちらが持つかは、まだ決めていない。claim と実行（`run` など8行）は、どちらの場合も中継・ジョブの管理として Node.js 版に残す（`periodic`）。
 
 ### 5.5 アカウント削除ジョブ（1行、フェーズ4までに決める）
 

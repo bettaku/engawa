@@ -12,7 +12,7 @@
 poc-queue/
   rust-worker/    Rust製の「移行済みジョブ処理」。Unix socket上のHTTP/JSONサーバー（axum）
   node/           Node.js製のキュー管理。BullMQ Workerがprocessorから内部RPCを呼ぶ
-  interop-rust/   bullmq-official（Rust）の add・get・worker を行う CLI（c18 の相互運用の確認用）
+  interop-rust/   bullmq-official（Rust）の add・get・worker・cron を行う CLI（相互運用の確認用）
 ```
 
 - `rust-worker`: `POST /jobs` でジョブ処理を実行する。`operationId` ごとに処理状態（`running`/`done`）と実行回数を保持し、`GET /operations/{id}` で結果を照会できる（計画 §9「operation IDで結果を照会」に対応）。`dedup` 指定時、実行中の同じoperation IDへの呼び出しは完了を待って結果を返す（attach）。実行のたびに `executions.jsonl` に記録するので、二重実行を数えられる。処理本体は `tokio::spawn` の detached task で実行する（axum/hyper はクライアント切断でハンドラの future を drop するため、ハンドラ内で処理を await すると切断と同時に止まる）。これにより、Node側がRPCタイムアウトで切断しても、または呼んだプロセスが死んでも、処理は完了まで継続する。完了は `tokio::sync::Notify` で待つ（以前は 50ms ごとのポーリングで、往復のたびに最大 50ms が乗っていた）。`POC_QUIET=1` で、要求ごとの標準エラー出力と `executions.jsonl` への記録を止める（計測用）。
@@ -87,3 +87,14 @@ cd node && node interop.mjs     # 結果は interop-results.json。NG の件数�
 - `INTEROP_ONLY=rust-node`（カンマ区切り）で組み合わせを絞り、`INTEROP_SKIP_STALLED=1` で stalled の試験を飛ばせる。`INTEROP_DEBUG=1` で、NG のときにジョブの hash と worker のイベントを出す。
 - 観測に使う Node の `Queue` は `skipMetasUpdate: true` で開き、meta に `version` を書かない。どちらの SDK がキューを作ったかを meta で見分けるため。
 - 2026-12-09 の結果は ADR-0010「相互運用の実機確認」。
+
+## 定期ジョブの次回時刻の比較
+
+`node/cron-compare.mjs` は、Engawa の定期ジョブの pattern（`QueueService.ts` から読む）について、Node（`cron-parser`）と Rust（`croner`）の次回時刻を比べる。Redis は使わない。4並列で40秒ほどかかる。
+
+```sh
+(cd interop-rust && cargo build --release)   # Cargo.lock の用意は上と同じ
+cd node && node cron-compare.mjs             # 結果は cron-compare-results.json
+```
+
+2026-12-24 の結果は ADR-0010「定期ジョブの次回時刻の比較」。

@@ -240,11 +240,16 @@ async fn run(_logging_options: logging::LoggingOptions) -> anyhow::Result<()> {
 }
 
 /// 書き込んだpidFileを、dropで削除する（正常終了でも初期化の失敗でも）。
+/// 中身が自分のPIDでなければ、別のプロセス（同じ設定を読むNode版など）が書き直したものなので残す。
 struct PidFileGuard(std::path::PathBuf);
 
 impl Drop for PidFileGuard {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let is_own = std::fs::read_to_string(&self.0)
+            .is_ok_and(|content| content.trim() == std::process::id().to_string());
+        if is_own {
+            let _ = std::fs::remove_file(&self.0);
+        }
     }
 }
 
@@ -290,4 +295,33 @@ where
         }
     }
     deadline
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::PidFileGuard;
+
+    fn pid_path(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("engawa-{name}-{}.pid", std::process::id()))
+    }
+
+    #[test]
+    fn pid_file_guard_removes_own_file() {
+        let path = pid_path("own");
+        std::fs::write(&path, std::process::id().to_string()).unwrap();
+        drop(PidFileGuard(path.clone()));
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn pid_file_guard_keeps_file_rewritten_by_another_process() {
+        let path = pid_path("other");
+        let other = (std::process::id() + 1).to_string();
+        std::fs::write(&path, &other).unwrap();
+        drop(PidFileGuard(path.clone()));
+        let content = std::fs::read_to_string(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(content.unwrap(), other);
+    }
 }

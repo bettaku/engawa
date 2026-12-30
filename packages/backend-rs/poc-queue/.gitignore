@@ -5,3 +5,4 @@ Cargo.lock
 interop-results.json
 rpc-bench-results.json
 pnpm-lock.yaml
+cron-compare-results.json
