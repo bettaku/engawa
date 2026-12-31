@@ -126,16 +126,21 @@ function quantile(hist, total, q) {
 //   not-ready  readiness の照会が 200 以外で、Node版へ回した
 //   gate       匿名GETでないので、最初から Node版へ送った
 //   baseline   切り替え前の基準を取る経路（Node版）
-//   none       どの upstream にも送らなかった
-function pathOf(via, impl, tried) {
+//   none       どの upstream にも送らなかった（転送の前にクライアントが切ったなど）
+//   rejected   nginx が本文の大きさの上限で断った（413）。location の set より前に終わるので、
+//              基準の経路でも via=split のまま残る。どちらの実装とも関係がないので比較に入れない
+function pathOf(via, impl, tried, status) {
+	if (via === 'split' && impl === '-' && status === 413) return 'rejected';
 	if (via === 'ready') return 'not-ready';
 	if (via !== 'split') return via;
 	if (impl === 'rust') return 'rust';
 	if (impl === 'node') return tried > 1 ? 'backup' : 'ejected';
 	return 'none';
 }
-// 切り替えた後に、匿名GETとして Rust版へ送る対象だったもの（Node版へ戻った分も含む）
-const SWITCHED = ['rust', 'backup', 'ejected', 'not-ready', 'none'];
+// Rust版へ送る対象だったが、Node版へ送ったもの
+const FALLBACK = ['backup', 'ejected', 'not-ready'];
+// 切り替えた後に、Rust版へ送る対象だったもの（Node版へ戻った分も含む）
+const SWITCHED = ['rust', ...FALLBACK, 'none'];
 
 // ---- 1行の解析 ----
 const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
@@ -156,7 +161,7 @@ function parseLine(line) {
 		const [, dd, mon, yyyy, hh, mi, ss, tz, method, uri, status, impl, via, anon, upstream, rt] = m;
 		// 試した upstream の数。backup へ移ると「127.0.0.1:3001, 127.0.0.1:3000」のように並ぶ
 		const tried = upstream.split(/, | : /).filter(a => a !== '' && a !== '-').length;
-		return { method, uri, status: Number(status), ms: Number(rt) * 1000, t: toEpochMs(dd, mon, yyyy, hh, mi, ss, tz), impl, anon: anon === '1', path: pathOf(via, impl, tried) };
+		return { method, uri, status: Number(status), ms: Number(rt) * 1000, t: toEpochMs(dd, mon, yyyy, hh, mi, ss, tz), impl, anon: anon === '1', path: pathOf(via, impl, tried, Number(status)) };
 	}
 	if (opts.format === 'json') {
 		let o;
@@ -289,29 +294,33 @@ const f = (v, d = 3) => (v == null ? '' : Number(v.toFixed(d)));
 
 if (opts.format === 'engawa_split') {
 	await writeSplit();
-	process.exit(0);
+} else {
+	await writeRoutes();
 }
 
-const csv = [
-	'method,route,count,share,rps,rate_4xx,rate_5xx,p50_ms,p95_ms,p99_ms,time_share,k6_scenario',
-	...rows.map(r => [r.method, r.route, r.count, f(r.share, 5), f(r.rps, 4), f(r.rate4xx, 4), f(r.rate5xx, 4), f(r.p50, 1), f(r.p95, 1), f(r.p99, 1), f(r.timeShare, 5), r.k6 ?? ''].join(',')),
-].join('\n');
-await writeFile(join(opts.out, 'routes.csv'), `${csv}\n`);
-await writeFile(join(opts.out, 'overview.json'), JSON.stringify(overview, null, '\t'));
-await writeFile(join(opts.out, 'weights.json'), JSON.stringify({
-	source: { from: overview.from, to: overview.to, lines: total },
-	apiCoverage: apiCount > 0 ? coveredCount / apiCount : null,
-	weights,
-}, null, '\t'));
+// ---- combined・json の出力 ----
+async function writeRoutes() {
+	const csv = [
+		'method,route,count,share,rps,rate_4xx,rate_5xx,p50_ms,p95_ms,p99_ms,time_share,k6_scenario',
+		...rows.map(r => [r.method, r.route, r.count, f(r.share, 5), f(r.rps, 4), f(r.rate4xx, 4), f(r.rate5xx, 4), f(r.p50, 1), f(r.p95, 1), f(r.p99, 1), f(r.timeShare, 5), r.k6 ?? ''].join(',')),
+	].join('\n');
+	await writeFile(join(opts.out, 'routes.csv'), `${csv}\n`);
+	await writeFile(join(opts.out, 'overview.json'), JSON.stringify(overview, null, '\t'));
+	await writeFile(join(opts.out, 'weights.json'), JSON.stringify({
+		source: { from: overview.from, to: overview.to, lines: total },
+		apiCoverage: apiCount > 0 ? coveredCount / apiCount : null,
+		weights,
+	}, null, '\t'));
 
-console.log(`lines=${total} unparsed=${unparsed} span=${overview.from}..${overview.to}`);
-console.log(`rps mean=${overview.meanRps.toFixed(2)} minute-p95=${overview.minuteRps.p95.toFixed(2)} minute-max=${overview.minuteRps.max.toFixed(2)}`);
-console.log(`k6 mix covers ${apiCount > 0 ? (coveredCount / apiCount * 100).toFixed(1) : '-'}% of /api requests`);
-console.log('top 15:');
-for (const r of rows.slice(0, 15)) {
-	console.log(`  ${(r.share * 100).toFixed(2).padStart(6)}%  ${r.method.padEnd(6)} ${r.route}${r.p95 != null ? `  p95=${r.p95.toFixed(0)}ms` : ''}`);
+	console.log(`lines=${total} unparsed=${unparsed} span=${overview.from}..${overview.to}`);
+	console.log(`rps mean=${overview.meanRps.toFixed(2)} minute-p95=${overview.minuteRps.p95.toFixed(2)} minute-max=${overview.minuteRps.max.toFixed(2)}`);
+	console.log(`k6 mix covers ${apiCount > 0 ? (coveredCount / apiCount * 100).toFixed(1) : '-'}% of /api requests`);
+	console.log('top 15:');
+	for (const r of rows.slice(0, 15)) {
+		console.log(`  ${(r.share * 100).toFixed(2).padStart(6)}%  ${r.method.padEnd(6)} ${r.route}${r.p95 != null ? `  p95=${r.p95.toFixed(0)}ms` : ''}`);
+	}
+	console.log(`→ ${join(opts.out, 'routes.csv')}, overview.json, weights.json`);
 }
-console.log(`→ ${join(opts.out, 'routes.csv')}, overview.json, weights.json`);
 
 // ---- engawa_split の出力 ----
 async function writeSplit() {
@@ -347,7 +356,7 @@ async function writeSplit() {
 			baseline, // 切り替え前（Node版）
 			switched, // 切り替え後の全体。Node版へ戻った分も含む（利用者から見た結果）
 			rust, // そのうち Rust版が応答したもの
-			fallbackRate: switched ? 1 - (rust?.count ?? 0) / switched.count : null,
+			fallbackRate: switched ? (pick(FALLBACK)?.count ?? 0) / switched.count : null,
 		});
 	}
 

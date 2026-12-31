@@ -245,6 +245,8 @@ node scripts/rust-baseline/analyze-access-log.mjs --format engawa_split --out /t
 | `not-ready` | readiness の照会が 200 以外で、Node版へ回した | `via=ready` |
 | `gate` | 認証情報があるか GET 以外で、最初から Node版へ送った | `via=gate` |
 | `baseline` | 切り替え前の基準の経路 | `via=baseline` |
+| `none` | どの upstream にも送らなかった（転送の前にクライアントが切ったなど） | `via=split impl=-` |
+| `rejected` | nginx が本文の大きさの上限で断った。`via=` を決める前に終わるので、基準の経路でも `via=split` になる。前後の比較には入れない | `413`、`via=split impl=-` |
 
 #### 手順
 
@@ -256,7 +258,7 @@ node scripts/rust-baseline/analyze-access-log.mjs --format engawa_split --out /t
 
 - `switched` は切り替え後に Rust版へ送る対象だった要求の全体で、Node版へ戻った分も含む。**利用者から見た結果**なので、エラー率の判定はこれを `baseline` と比べる。
 - `rust` はそのうち Rust版が応答した分。応答時間の比較に使う。`rust` だけを見ると、失敗して `backup` へ移った要求が抜ける。
-- `fallback to node` は `switched` のうち Rust版以外で処理した割合。上がったら `split.csv` の `path` で理由を見る。
+- `fallback to node` は `switched` のうち Node版へ送った割合（`backup`・`ejected`・`not-ready`）。上がったら `split.csv` の `path` で理由を見る。
 - `rate_499`（応答の前にクライアントが切った）は 4xx と分けてある。応答が止まったときは 5xx より先にこちらが増えうる。
 - 件数が少ないと、上位の分位点は数件で決まる（画面に注意が出る）。`/api/emojis` は6.5日で143件（[baseline §4.7](baseline/README.md)）で、Cloudflare のキャッシュに当たった分は nginx に届かない。**短い期間で p99 は比べられない。**
 - 基準と切り替え後は別の期間になる。負荷や時間帯が違えば、差は実装の違いだけではない。

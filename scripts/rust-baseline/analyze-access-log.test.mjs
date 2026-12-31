@@ -76,6 +76,39 @@ test('engawa_split の比較は、匿名GET同士で、Node版へ戻った分も
 	assert.equal(ping.rust.count, 1);
 });
 
+test('どの upstream にも送らなかった要求は、Node版へ戻した割合に数えない', (t) => {
+	const none = { status: 499, impl: '-', upstream: '-', us: '-', urt: '-' };
+	const { read } = analyze(t, [line({}), line(none), line({ ...node, via: 'ready' }), line(none)], 'engawa_split');
+	const [c] = JSON.parse(read('split.json')).comparison;
+	assert.equal(c.switched.count, 4);
+	assert.equal(c.switched.rate499, 2 / 4);
+	assert.equal(c.fallbackRate, 1 / 4);
+});
+
+test('nginx が振り分けの前に断った 413 は、比較に入れない', (t) => {
+	// 基準の経路でも、location の set の前に終わるので via=split で残る（nginx 1.29.8 で確認）
+	const { read } = analyze(t, [
+		line({ ...node, via: 'baseline' }),
+		line({ status: 413, impl: '-', upstream: '-', us: '-', urt: '-' }),
+	], 'engawa_split');
+	assert.match(read('split.csv'), /^GET,\/api\/emojis,1,rejected,1,/m);
+	const [c] = JSON.parse(read('split.json')).comparison;
+	assert.equal(c.baseline.count, 1);
+	assert.equal(c.switched, null);
+});
+
+test('経路が多くても、パイプへの出力が途中で切れない', (t) => {
+	const names = [...readFileSync(new URL('../../packages/backend/src/server/api/endpoint-list.ts', import.meta.url), 'utf8').matchAll(/export \* as '([^']+)'/g)].map(m => m[1]);
+	const dir = mkdtempSync(join(tmpdir(), 'analyze-access-log-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const log = join(dir, 'access.log');
+	writeFileSync(log, names.map(n => line({ request: `POST /api/${n}`, anon: 0 })).join('\n'));
+	// 読み取り側を遅らせて、パイプに溜まった状態で終了させる
+	const stdout = execFileSync('sh', ['-c', '"$0" "$1" --format engawa_split --out "$2" "$3" | (sleep 1; cat)', process.execPath, SCRIPT, join(dir, 'out'), log], { encoding: 'utf8' });
+	assert.ok(stdout.length > 65536, `stdout=${stdout.length}`);
+	assert.match(stdout, /split\.json\n$/);
+});
+
 test('engawa_split は、ほかの形式の行を数えずに unparsed にする', (t) => {
 	const { stdout } = analyze(t, [...splitLines, '- - - [31/Dec/2026:22:41:26 +0000] "GET / HTTP/2.0" 200 15 "-" "-" 0.010'], 'engawa_split');
 	assert.match(stdout, /lines=12 unparsed=1/);
