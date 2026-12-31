@@ -2,11 +2,12 @@
 // node --test scripts/rust-baseline/analyze-access-log.test.mjs
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./analyze-access-log.mjs', import.meta.url));
@@ -97,14 +98,19 @@ test('nginx が振り分けの前に断った 413 は、比較に入れない', 
 	assert.equal(c.switched, null);
 });
 
-test('経路が多くても、パイプへの出力が途中で切れない', (t) => {
+test('経路が多くても、パイプへの出力が途中で切れない', async (t) => {
 	const names = [...readFileSync(new URL('../../packages/backend/src/server/api/endpoint-list.ts', import.meta.url), 'utf8').matchAll(/export \* as '([^']+)'/g)].map(m => m[1]);
 	const dir = mkdtempSync(join(tmpdir(), 'analyze-access-log-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const log = join(dir, 'access.log');
 	writeFileSync(log, names.map(n => line({ request: `POST /api/${n}`, anon: 0 })).join('\n'));
-	// 読み取り側を遅らせて、パイプに溜まった状態で終了させる
-	const stdout = execFileSync('sh', ['-c', '"$0" "$1" --format engawa_split --out "$2" "$3" | (sleep 1; cat)', process.execPath, SCRIPT, join(dir, 'out'), log], { encoding: 'utf8' });
+	// 最初の読み取りの後で止まり、パイプに溜まった状態で終了させる
+	const child = spawn(process.execPath, [SCRIPT, '--format', 'engawa_split', '--out', join(dir, 'out'), log], { stdio: ['ignore', 'pipe', 'inherit'] });
+	let stdout = '';
+	for await (const chunk of child.stdout.setEncoding('utf8')) {
+		if (stdout === '') await sleep(1000);
+		stdout += chunk;
+	}
 	assert.ok(stdout.length > 65536, `stdout=${stdout.length}`);
 	assert.match(stdout, /split\.json\n$/);
 });
