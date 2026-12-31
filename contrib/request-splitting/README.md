@@ -32,8 +32,9 @@ client --> nginx
 | `nginx-http.conf` | `conf.d/` など `http {}` 内 | upstream・`$engawa_impl` と匿名GETの判定（`$engawa_anon_get`）の map・`engawa_split` ログ形式 |
 | `nginx-server.conf` | engawa の `server {}` 内 | `X-Engawa-Impl` 応答ヘッダーと `routes-enabled/` の include |
 | `proxy-common.conf` | `/etc/nginx/engawa/` | 振り分け経路の共通proxy設定 |
-| `anon-gate.conf` | `/etc/nginx/engawa/` | 匿名GETだけを Rust版へ送るゲート。認証情報のある要求・GET 以外を `@engawa_node` へ回す。判定の map は `nginx-http.conf` |
+| `anon-gate.conf` | `/etc/nginx/engawa/` | 匿名GETだけを Rust版へ送るゲート。認証情報のある要求・GET 以外を `@engawa_node_gate` へ回す。判定の map は `nginx-http.conf` |
 | `routes.d/<経路>.conf` | `/etc/nginx/engawa/routes.d/` | 経路ごとの `location` 定義 |
+| `routes.d/<経路>.baseline.conf` | 同上 | 切り替え前の基準を取る経路。Node版だけが処理し、匿名GETかどうかと応答時間をログに残す。`<経路>.conf` とはどちらか一方だけを有効にする |
 | `routes-enabled/<経路>.conf` | `/etc/nginx/engawa/routes-enabled/` | 有効化したい経路だけ置く。中身は `routes.d` への `include` 1行 |
 | `demo/` | — | `packages/backend/test-baseline/compose.split.yml` が使う検証用一式 |
 | `readiness-bench/` | — | readiness ゲートの費用と切り替わりの時間を測る一式（orch c15） |
@@ -64,7 +65,8 @@ nginx -t && nginx -s reload
 ## 応答した実装の判別
 
 - 応答ヘッダー `X-Engawa-Impl: node|rust|-`（server ブロックで常に付与）。
-- 振り分け経路のアクセスログ `/var/log/nginx/engawa-split.log`（`engawa_split` 形式）の `impl=`、`upstream=`、`us=`、`urt=`、`rid=`。
+- 振り分け経路のアクセスログ `/var/log/nginx/engawa-split.log`（`engawa_split` 形式）の `impl=`、`via=`（通った道）、`anon=`（匿名GETか）、`upstream=`、`us=`、`urt=`、`rid=`。IPアドレスとクエリは記録しない。
+- 件数・エラー率・応答時間の集計は `node scripts/rust-baseline/analyze-access-log.mjs --format engawa_split`（[request-splitting.md](../../docs/rust-migration/request-splitting.md) §6.1）。
 - `X-Request-Id` を upstream へ転送する。Rust版は応答へ返し、構造化ログの `trace_id` に記録する。
 
 ## 制約

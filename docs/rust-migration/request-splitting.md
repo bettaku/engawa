@@ -2,7 +2,7 @@
 
 作成日: 2026-11-29
 
-状態: 初版＋§9.1（2026-12-04、匿名GETのゲート）＋§5 の Node版の停止・再起動の注意（2026-12-05、実測あり）。方式の比較と決定は [ADR-0012](../adr/0012-request-splitting.md)。§7 のローカル検証は 2026-11-29 に実施し、1〜5 がすべて期待どおりだった（結果は §7）。検証で見つかった3点（デモのビルド、照会ログが空、照会ログで応答ヘッダーが変わる）は直してある。
+状態: 初版＋§9.1（2026-12-04、匿名GETのゲート）＋§5 の Node版の停止・再起動の注意（2026-12-05、実測あり）＋§6.1（2027-01-01、実装別のメトリクス）。方式の比較と決定は [ADR-0012](../adr/0012-request-splitting.md)。§7 のローカル検証は 2026-11-29 に実施し、1〜5 がすべて期待どおりだった（結果は §7）。検証で見つかった3点（デモのビルド、照会ログが空、照会ログで応答ヘッダーが変わる）は直してある。
 
 関連: [Rust移行計画](../RUST_BACKEND_MIGRATION_PLAN.md) §3.1・§7（フェーズ1）・§9・§12（RUST-07）、[contrib/request-splitting/](../../contrib/request-splitting/)、[packages/backend/test-baseline/compose.split.yml](../../packages/backend/test-baseline/compose.split.yml)
 
@@ -209,19 +209,97 @@ k6 が compose のネットワークの中から 50要求/秒で `POST /api/ping
 | 手段 | 場所 | 見る項目 |
 | --- | --- | --- |
 | 応答ヘッダー | クライアントから見える | `X-Engawa-Impl: node|rust|-`（`-` は upstream が応答しなかった場合） |
-| 振り分けアクセスログ | `/var/log/nginx/engawa-split.log` | `impl=`（応答実装）、`upstream=`（試行した upstream）、`us=`（upstreamの応答コード）、`urt=`（upstream応答時間）、`rid=`（request id） |
+| 振り分けアクセスログ | `/var/log/nginx/engawa-split.log` | `impl=`（応答実装）、`via=`（通った道）、`anon=`（匿名GETか）、`upstream=`（試行した upstream）、`us=`（upstreamの応答コード）、`urt=`（upstream応答時間）、`rid=`（request id） |
 | readiness 照会ログ | `/var/log/nginx/engawa-ready.log` | `/healthz` への照会結果（`us=` が200か503か）。キャッシュに当たった照会は書かないので、多くても1秒に1行。書式は `engawa_ready`（`impl=` を持たない。§7 の注を参照） |
 | バックアップへの切替 | 同上 | ゲート経由の切替は `impl=node` で見える。`upstream=` に2件（`rust:3001, node:3000` 相当）並ぶのは upstream backup 経由の切替 |
 | Rust版のログ | engawa-backend の構造化ログ | `trace_id`（nginxの `rid=` と同じ `X-Request-Id`）で対応づけできる。`/healthz` が503の間は Rust側にもwarnが出る |
 | readiness | `http://127.0.0.1:3001/healthz`（Rust版）| 監視対象。503が続くなら振り分けを無効化する判断材料 |
 
-実装別の件数（メトリクス相当）は、振り分けアクセスログの `impl=` を集計する。例:
+### 6.1 実装別のメトリクス（切り替え前後の比較）
+
+振り分けログ（`engawa-split.log`）を集計する（ADR-0012 要判断#4 の決定）。経路・実装・通った道ごとの件数、エラー率、応答時間が出る。
 
 ```sh
-awk -F'impl=' '{split($2,a," "); print a[1]}' /var/log/nginx/engawa-split.log | sort | uniq -c
+node scripts/rust-baseline/analyze-access-log.mjs --format engawa_split --out /tmp/split engawa-split.log
 ```
 
-本番のログ基盤（Dockerログ→収集）に合わせて、このログをメトリクス化する方法は運用側で決める。nginx OSS単体には実装別のメトリクス出力はない（`stub_status` は全体の数だけ）。
+`.gz` と複数のファイルも渡せる。画面に比較の要約が出て、`split.csv`（通った道ごとの行）と `split.json`（比較）ができる。
+
+#### ログの項目
+
+| 項目 | 内容 |
+| --- | --- |
+| 先頭の `-` | IPアドレスは記録しない |
+| `impl=` | 応答した実装（`rust`・`node`・`-`） |
+| `via=` | 転送の道。`split`（`engawa_split` へ転送）、`ready`（readiness が落ちていて Node版へ）、`gate`（匿名GETでないので Node版へ）、`baseline`（切り替え前の基準の経路） |
+| `anon=` | 匿名GETなら 1（`$engawa_anon_get`）。認証情報そのものは記録しない |
+| `us=`・`urt=`・`rt=` | upstream の応答コード・応答時間と、要求全体の時間（`$request_time`） |
+
+集計は `via=`・`impl=`・`upstream=` から、要求が通った道（`split.csv` の `path`）を次のように分ける。
+
+| `path` | 意味 | ログでの見え方 |
+| --- | --- | --- |
+| `rust` | Rust版が応答した。Rust版だけを試して失敗したもの（502・504）も含む | `via=split impl=rust` |
+| `backup` | Rust版を試して失敗し、Node版が応答した | `via=split impl=node`、`upstream=` が2件 |
+| `ejected` | 直前の失敗から `fail_timeout`（10秒）の間で、Rust版を試さなかった | `via=split impl=node`、`upstream=` が1件 |
+| `not-ready` | readiness の照会が 200 以外で、Node版へ回した | `via=ready` |
+| `gate` | 認証情報があるか GET 以外で、最初から Node版へ送った | `via=gate` |
+| `baseline` | 切り替え前の基準の経路 | `via=baseline` |
+
+#### 手順
+
+1. **切り替えの前に基準を取る。** `routes-enabled/` に `routes.d/api-emojis.baseline.conf` を include するファイルを置いて reload する。全要求を Node版が処理し（Rust版は要らない）、`anon=` と応答時間が残る。本番の通常のログ（`engawa_metrics`）には匿名かどうかが残らないので、基準はこの方法でしか取れない。
+2. **切り替える。** 同じファイルの include を `routes.d/api-emojis.conf` に差し替えて reload する。2つは同じ location なので、両方は置けない（`nginx -t` が重複で失敗する）。
+3. **集計する。** 前後のログを一緒に渡すと、経路・メソッド・`anon=` が同じもの同士で `baseline` と並べる。
+
+#### 読み方
+
+- `switched` は切り替え後に Rust版へ送る対象だった要求の全体で、Node版へ戻った分も含む。**利用者から見た結果**なので、エラー率の判定はこれを `baseline` と比べる。
+- `rust` はそのうち Rust版が応答した分。応答時間の比較に使う。`rust` だけを見ると、失敗して `backup` へ移った要求が抜ける。
+- `fallback to node` は `switched` のうち Rust版以外で処理した割合。上がったら `split.csv` の `path` で理由を見る。
+- `rate_499`（応答の前にクライアントが切った）は 4xx と分けてある。応答が止まったときは 5xx より先にこちらが増えうる。
+- 件数が少ないと、上位の分位点は数件で決まる（画面に注意が出る）。`/api/emojis` は6.5日で143件（[baseline §4.7](baseline/README.md)）で、Cloudflare のキャッシュに当たった分は nginx に届かない。**短い期間で p99 は比べられない。**
+- 基準と切り替え後は別の期間になる。負荷や時間帯が違えば、差は実装の違いだけではない。
+
+#### 本番で継続して取るとき
+
+- 振り分けた経路の要求は `engawa_metrics` のログには出なくなる（location の `access_log` が上の階層の設定を置き換える）。全体の件数は両方を足す。
+- Docker の公式イメージが標準出力につないでいるのは `access.log` と `error.log` だけで、`engawa-split.log` はコンテナの中のファイルになる。**コンテナを作り直すと消え、`docker logs` にも出ない。** `/var/log/nginx` をホストに出してローテーションするか、経路ファイルと `nginx-server.conf` の `access_log` を `/dev/stdout` に変える。標準出力に混ぜた場合、集計はほかの書式の行を `unparsed` として読み飛ばす。
+- nginx OSS単体には実装別のメトリクス出力はない（`stub_status` は全体の数だけ）。リアルタイムの監視やアラートが要る段階で、方法を見直す（ADR-0012）。
+
+#### 検証（2027-01-01）
+
+`nginx:1.29-alpine`（1.29.8）、macOS の Docker Desktop。§9.1 と同じく、本番用の `nginx-http.conf`・`nginx-server.conf`・`anon-gate.conf`・`routes.d/` をそのまま読み込み、Node版（3000）と Rust版（3001）の代わりに固定応答の server を同じ nginx に立てた。
+
+| 操作 | ログ | `path` |
+| --- | --- | --- |
+| 基準の経路で、匿名 / `?i=` つき | `impl=node via=baseline`、`anon=1` / `anon=0` | `baseline` |
+| 匿名GET | `impl=rust via=split anon=1` | `rust` |
+| `?i=` つき / `Authorization` つき / POST | `impl=node via=gate anon=0` | `gate` |
+| 匿名GET、Rust版が 500 を返す | `500 impl=rust via=split` | `rust` |
+| 匿名GET、`/healthz` が 503 | `impl=node via=ready anon=1` | `not-ready` |
+| `?i=` つき、`/healthz` が 503 | `impl=node via=gate anon=0` | `gate` |
+| 匿名GET、Rust版が応答せずに接続を閉じる（1件目 / 2件目以降） | `via=split impl=node`、`upstream=` が2件 / 1件 | `backup` / `ejected` |
+| `POST /api/ping` | `impl=rust via=split anon=0` | `rust` |
+
+- ログにクエリの値（トークンの代わりの文字列）が出ないことも確かめた。
+- `nginx-server.conf` の include を外しても、`nginx-http.conf` だけで `nginx -t` が通る。検証環境のテンプレート（`demo/`）も `nginx -t` が通る。
+
+**本物の Node版・Rust版での確認（2027-01-01、`compose.split.yml`）**: macOS の Docker Desktop 29.5.2、nginx 1.29.8、PostgreSQL 15・Redis 7、データは `small` のスナップショット。Rust版は `3f979ae8fc` の `packages/backend-rs` をビルドしたもの、Node版は 2026-12-04 のイメージ（`9695934b3e`。`/healthz` の2秒打ち切り（#434）より前）。
+
+| 操作 | 結果（応答はすべて 200） | `path` |
+| --- | --- | --- |
+| 基準の経路で、匿名GET 300件 / 本物のトークンつき 20件 | 全部 node | `baseline`（`anon=1` / `anon=0`） |
+| 切り替え後の匿名GET 300件 | 全部 rust | `rust` |
+| `?i=` つき・`Authorization` つき・POST、各20件 | 全部 node | `gate` |
+| Redis を止める（Rust版の `/healthz` が 503） | 匿名GET・`/api/ping` とも node。Redis を戻すと rust | `not-ready` |
+| Rust版を強制終了し、照会のキャッシュが残る1秒以内に12件を並列に送る | 全部 node。1件あたり約5.0秒かかった | `backup` |
+| その後 Rust版を戻し、`/healthz` が 200 になってすぐ24件 / 11秒後に24件 | 全部 node / 全部 rust | `ejected` / `rust` |
+
+- 途中の743件で、ログの行数・`impl=` の件数が、クライアントが受け取った `X-Engawa-Impl` の件数と一致した（node 399・rust 344）。`unparsed` は 0。トークンはログに出ていない。
+- `backup` の約5秒は `proxy_connect_timeout`（5秒）、強制終了の間の `not-ready` の約1秒は照会の `proxy_connect_timeout`（1秒）を待った時間。Docker ではコンテナを止めると宛先の IP が消えるため。本番の `127.0.0.1` では接続がすぐ拒否されるので、この待ちは起きない見込み（§4.1 の測定の構成を参照）。
+- 件数が少なく負荷もかけていないので、応答時間の数値は実装の比較には使わない。
+- **未実行**: 本番の nginx での確認。
 
 ## 7. ローカルでの検証
 
@@ -315,7 +393,7 @@ Node版は GET の要求の認証情報を、`Authorization: Bearer` か、ク�
 | ファイル | 内容 |
 | --- | --- |
 | `nginx-http.conf` | `$engawa_args_token`（クエリに `i` のキーがあるか。値は見ない。`%` を含むキーは、Node版が復号して `i` と読みうるので「ある」とみなす）と、`$engawa_anon_get`（GET・`Authorization` なし・`$engawa_args_token` が 0 のときだけ 1） |
-| `anon-gate.conf` | `$engawa_anon_get` が 0 なら `return 418` → `error_page 418 = @engawa_node`。経路の location で `auth_request` より前に include する。rewrite の段階で判定するので、0 の要求は readiness の照会もせず、Rust版へ一度も届かない |
+| `anon-gate.conf` | `$engawa_anon_get` が 0 なら `return 418` → `error_page 418 = @engawa_node_gate`（転送は `@engawa_node` と同じで、ログの `via=` だけが違う。§6.1）。経路の location で `auth_request` より前に include する。rewrite の段階で判定するので、0 の要求は readiness の照会もせず、Rust版へ一度も届かない |
 | `routes.d/api-emojis.conf` | `/api/emojis` の経路。`anon-gate.conf` → readiness ゲート → `engawa_split`。**Rust版に `/api/emojis` が入るまで（RUST-06）`routes-enabled/` に置かない**（置くと Rust版の 404 が返る） |
 | `demo/templates/engawa.conf.template` | 検証環境の http 側の写しに同じ map を足した |
 

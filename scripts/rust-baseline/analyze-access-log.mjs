@@ -8,12 +8,16 @@
 // （そのため、リポジトリを checkout した場所で実行する。対象の本番と同じ版の checkout が望ましい）。
 //
 // 使い方:
-//   node scripts/rust-baseline/analyze-access-log.mjs [--format combined|json] [--out DIR] access.log [access.log.1.gz ...]
+//   node scripts/rust-baseline/analyze-access-log.mjs [--format combined|json|engawa_split] [--out DIR] access.log [access.log.1.gz ...]
 //
 // 対応する形式:
 //   combined  nginxのcombined形式。末尾に $request_time（秒）があれば応答時間も集計する
 //             （log_format main '... "$http_user_agent" $request_time'; など）
 //   json      1行1JSON。method / uri（または request_uri, path）/ status / request_time / time（ISO8601かepoch秒）
+//   engawa_split  振り分け経路のログ（contrib/request-splitting/nginx-http.conf の log_format engawa_split）。
+//             経路・実装・通った道ごとの件数・エラー率・応答時間と、切り替え前後の比較を出す。
+//             ログには振り分け経路の要求しかないので、k6 の重み（weights.json）は出さない。
+//             読み方は docs/rust-migration/request-splitting.md §6.1
 
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -30,7 +34,11 @@ const { values: opts, positionals: files } = parseArgs({
 	},
 });
 if (files.length === 0) {
-	console.error('usage: analyze-access-log.mjs [--format combined|json] [--out DIR] FILE...');
+	console.error('usage: analyze-access-log.mjs [--format combined|json|engawa_split] [--out DIR] FILE...');
+	process.exit(1);
+}
+if (!['combined', 'json', 'engawa_split'].includes(opts.format)) {
+	console.error(`unknown --format: ${opts.format}`);
 	process.exit(1);
 }
 
@@ -111,12 +119,45 @@ function quantile(hist, total, q) {
 	return null;
 }
 
+// ---- 振り分け経路で、要求が通った道 ----
+//   rust       Rust版が応答した（または Rust版だけを試して失敗した。502・504）
+//   backup     Rust版を試して失敗し、Node版が応答した
+//   ejected    Rust版を試さずに Node版へ送った（直前の失敗から fail_timeout の間）
+//   not-ready  readiness の照会が 200 以外で、Node版へ回した
+//   gate       匿名GETでないので、最初から Node版へ送った
+//   baseline   切り替え前の基準を取る経路（Node版）
+//   none       どの upstream にも送らなかった
+function pathOf(via, impl, tried) {
+	if (via === 'ready') return 'not-ready';
+	if (via !== 'split') return via;
+	if (impl === 'rust') return 'rust';
+	if (impl === 'node') return tried > 1 ? 'backup' : 'ejected';
+	return 'none';
+}
+// 切り替えた後に、匿名GETとして Rust版へ送る対象だったもの（Node版へ戻った分も含む）
+const SWITCHED = ['rust', 'backup', 'ejected', 'not-ready', 'none'];
+
 // ---- 1行の解析 ----
 const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
 // $remote_addr - $remote_user [$time_local] "$request" $status $bytes "$referer" "$ua" [$request_time]
 const COMBINED = /^\S+ \S+ \S+ \[(\d{2})\/(\w{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-]\d{4})\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "(?:[^"\\]|\\.)*" "(?:[^"\\]|\\.)*"(?: (\d+(?:\.\d+)?))?/;
 
+const toEpochMs = (dd, mon, yyyy, hh, mi, ss, tz) => {
+	const offsetMin = (tz[0] === '-' ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3)));
+	return Date.UTC(Number(yyyy), MONTHS[mon], Number(dd), Number(hh), Number(mi), Number(ss)) - offsetMin * 60000;
+};
+// - [$time_local] "$request_method $uri" $status $bytes impl= via= anon= upstream="" us="" urt= rt= rid=
+const SPLIT = /^\S+ \[(\d{2})\/(\w{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-]\d{4})\] "(\S+) ([^"]*)" (\d{3}) \d+ impl=(rust|node|-) via=(split|ready|gate|baseline) anon=([01]) upstream="([^"]*)" us="[^"]*" urt=.* rt=(\d+(?:\.\d+)?) rid=\S+$/;
+
 function parseLine(line) {
+	if (opts.format === 'engawa_split') {
+		const m = line.match(SPLIT);
+		if (!m) return null;
+		const [, dd, mon, yyyy, hh, mi, ss, tz, method, uri, status, impl, via, anon, upstream, rt] = m;
+		// 試した upstream の数。backup へ移ると「127.0.0.1:3001, 127.0.0.1:3000」のように並ぶ
+		const tried = upstream.split(/, | : /).filter(a => a !== '' && a !== '-').length;
+		return { method, uri, status: Number(status), ms: Number(rt) * 1000, t: toEpochMs(dd, mon, yyyy, hh, mi, ss, tz), impl, anon: anon === '1', path: pathOf(via, impl, tried) };
+	}
 	if (opts.format === 'json') {
 		let o;
 		try { o = JSON.parse(line); } catch { return null; }
@@ -128,13 +169,41 @@ function parseLine(line) {
 	const m = line.match(COMBINED);
 	if (!m) return null;
 	const [, dd, mon, yyyy, hh, mi, ss, tz, method, uri, status, rt] = m;
-	const offsetMin = (tz[0] === '-' ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3)));
-	const t = Date.UTC(Number(yyyy), MONTHS[mon], Number(dd), Number(hh), Number(mi), Number(ss)) - offsetMin * 60000;
-	return { method, uri, status: Number(status), ms: rt != null ? Number(rt) * 1000 : null, t };
+	return { method, uri, status: Number(status), ms: rt != null ? Number(rt) * 1000 : null, t: toEpochMs(dd, mon, yyyy, hh, mi, ss, tz) };
 }
+
+const newStat = () => ({ count: 0, s4xx: 0, s499: 0, s5xx: 0, hist: new Map(), firstT: Infinity, lastT: -Infinity });
+function addSplit(r, route) {
+	const key = JSON.stringify([r.method, route, r.anon, r.path]);
+	let s = splits.get(key);
+	if (!s) splits.set(key, s = newStat());
+	s.count++;
+	// 499（応答の前にクライアントが切った）は 4xx と分ける。応答が止まったときに増える
+	if (r.status >= 500) s.s5xx++; else if (r.status === 499) s.s499++; else if (r.status >= 400) s.s4xx++;
+	const b = bucketOf(r.ms);
+	s.hist.set(b, (s.hist.get(b) ?? 0) + 1);
+	s.firstT = Math.min(s.firstT, r.t);
+	s.lastT = Math.max(s.lastT, r.t);
+}
+function mergeStats(stats) {
+	const out = newStat();
+	for (const s of stats) {
+		for (const k of ['count', 's4xx', 's499', 's5xx']) out[k] += s[k];
+		for (const [b, n] of s.hist) out.hist.set(b, (out.hist.get(b) ?? 0) + n);
+		out.firstT = Math.min(out.firstT, s.firstT);
+		out.lastT = Math.max(out.lastT, s.lastT);
+	}
+	return out;
+}
+const summarize = (s) => (s.count === 0 ? null : {
+	count: s.count, rate4xx: s.s4xx / s.count, rate499: s.s499 / s.count, rate5xx: s.s5xx / s.count,
+	p50: quantile(s.hist, s.count, 0.5), p95: quantile(s.hist, s.count, 0.95), p99: quantile(s.hist, s.count, 0.99),
+	from: new Date(s.firstT).toISOString(), to: new Date(s.lastT).toISOString(),
+});
 
 // ---- 集計 ----
 const routes = new Map(); // key → { count, s4xx, s5xx, hist, timed, getWithToken }
+const splits = new Map(); // engawa_split のとき: 経路・anon・通った道 → 集計
 const perMinute = new Map(); // epochMinute → count
 const perHourOfDay = new Array(24).fill(0);
 let total = 0, unparsed = 0, firstT = Infinity, lastT = -Infinity;
@@ -161,6 +230,7 @@ for (const file of files) {
 			s.hist.set(b, (s.hist.get(b) ?? 0) + 1);
 			s.timed++;
 		}
+		if (r.path) addSplit(r, normalize(path));
 		const minute = Math.floor(r.t / 60000);
 		perMinute.set(minute, (perMinute.get(minute) ?? 0) + 1);
 		perHourOfDay[new Date(r.t).getUTCHours()]++;
@@ -216,6 +286,12 @@ const coveredCount = Object.values(weights).reduce((a, b) => a + b, 0);
 
 await mkdir(opts.out, { recursive: true });
 const f = (v, d = 3) => (v == null ? '' : Number(v.toFixed(d)));
+
+if (opts.format === 'engawa_split') {
+	await writeSplit();
+	process.exit(0);
+}
+
 const csv = [
 	'method,route,count,share,rps,rate_4xx,rate_5xx,p50_ms,p95_ms,p99_ms,time_share,k6_scenario',
 	...rows.map(r => [r.method, r.route, r.count, f(r.share, 5), f(r.rps, 4), f(r.rate4xx, 4), f(r.rate5xx, 4), f(r.p50, 1), f(r.p95, 1), f(r.p99, 1), f(r.timeShare, 5), r.k6 ?? ''].join(',')),
@@ -236,3 +312,61 @@ for (const r of rows.slice(0, 15)) {
 	console.log(`  ${(r.share * 100).toFixed(2).padStart(6)}%  ${r.method.padEnd(6)} ${r.route}${r.p95 != null ? `  p95=${r.p95.toFixed(0)}ms` : ''}`);
 }
 console.log(`→ ${join(opts.out, 'routes.csv')}, overview.json, weights.json`);
+
+// ---- engawa_split の出力 ----
+async function writeSplit() {
+	const paths = [...splits.entries()].map(([key, s]) => {
+		const [method, route, anon, path] = JSON.parse(key);
+		return { method, route, anon, path, s };
+	}).sort((a, b) => a.route.localeCompare(b.route) || a.method.localeCompare(b.method) || Number(b.anon) - Number(a.anon) || b.s.count - a.s.count);
+
+	const splitCsv = [
+		'method,route,anon,path,count,rate_4xx,rate_499,rate_5xx,p50_ms,p95_ms,p99_ms',
+		...paths.map(({ method, route, anon, path, s }) => {
+			const v = summarize(s);
+			return [method, route, anon ? 1 : 0, path, v.count, f(v.rate4xx, 4), f(v.rate499, 4), f(v.rate5xx, 4), f(v.p50, 1), f(v.p95, 1), f(v.p99, 1)].join(',');
+		}),
+	].join('\n');
+
+	// 比べるのは、経路・メソッド・anon が同じもの同士だけ（匿名GETを、認証つきを含む全GETと比べない）
+	const cohorts = new Map();
+	for (const p of paths) {
+		const key = JSON.stringify([p.method, p.route, p.anon]);
+		if (!cohorts.has(key)) cohorts.set(key, { method: p.method, route: p.route, anon: p.anon, byPath: new Map() });
+		cohorts.get(key).byPath.set(p.path, p.s);
+	}
+	const comparison = [];
+	for (const { method, route, anon, byPath } of cohorts.values()) {
+		const pick = (names) => summarize(mergeStats(names.filter(n => byPath.has(n)).map(n => byPath.get(n))));
+		const switched = pick(SWITCHED);
+		const baseline = pick(['baseline']);
+		if (!switched && !baseline) continue;
+		const rust = pick(['rust']);
+		comparison.push({
+			method, route, anon,
+			baseline, // 切り替え前（Node版）
+			switched, // 切り替え後の全体。Node版へ戻った分も含む（利用者から見た結果）
+			rust, // そのうち Rust版が応答したもの
+			fallbackRate: switched ? 1 - (rust?.count ?? 0) / switched.count : null,
+		});
+	}
+
+	await writeFile(join(opts.out, 'split.csv'), `${splitCsv}\n`);
+	await writeFile(join(opts.out, 'split.json'), JSON.stringify({ overview, comparison }, null, '\t'));
+
+	console.log(`lines=${total} unparsed=${unparsed} span=${overview.from}..${overview.to}`);
+	const pct = (v) => `${(v * 100).toFixed(2)}%`;
+	const show = (label, v) => {
+		if (!v) return console.log(`  ${label.padEnd(9)} (none)`);
+		// 件数が少ないと、上位の分位点は数件の要求で決まる
+		const few = v.count < 1000 ? `  (n<${v.count < 100 ? 100 : 1000}: ${v.count < 100 ? 'p95/p99' : 'p99'} is unreliable)` : '';
+		console.log(`  ${label.padEnd(9)} n=${v.count} 5xx=${pct(v.rate5xx)} 499=${pct(v.rate499)} 4xx=${pct(v.rate4xx)} p50=${v.p50.toFixed(1)}ms p95=${v.p95.toFixed(1)}ms p99=${v.p99.toFixed(1)}ms${few}`);
+	};
+	for (const c of comparison) {
+		console.log(`${c.method} ${c.route} anon=${c.anon ? 1 : 0}${c.fallbackRate != null ? `  fallback to node=${pct(c.fallbackRate)}` : ''}`);
+		show('baseline', c.baseline);
+		show('switched', c.switched);
+		show('rust', c.rust);
+	}
+	console.log(`→ ${join(opts.out, 'split.csv')}, split.json`);
+}

@@ -42,8 +42,13 @@ map "$request_method:$engawa_args_token:$http_authorization" $engawa_anon_get {
 	default 0;
 }
 
-log_format engawa_split '$remote_addr [$time_local] "$request_method $uri" $status '
-			'$body_bytes_sent impl=$engawa_impl '
+# 通った道（via=）。../../nginx-http.conf と同じ。直したら両方を直す。
+map "" $engawa_via {
+	default split;
+}
+
+log_format engawa_split '- [$time_local] "$request_method $uri" $status '
+			'$body_bytes_sent impl=$engawa_impl via=$engawa_via anon=$engawa_anon_get '
 			'upstream="$upstream_addr" us="$upstream_status" '
 			'urt=$upstream_response_time rt=$request_time rid=$request_id';
 
