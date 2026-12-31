@@ -153,7 +153,7 @@ cmd_measure() {
 	fi
 
 	local samples="results/${name}.samples.tsv"
-	printf 'ts\tlabel\tcontainer\tcpu_usec\tanon_bytes\n' > "$samples"
+	printf 'ts\tlabel\tcontainer\tcpu_usec\tanon_bytes\tnr_throttled\tthrottled_usec\tepoch\n' > "$samples"
 	"${COMPOSE[@]}" --profile tools up -d sampler >/dev/null 2>&1
 	local sampler_id; sampler_id=$("${COMPOSE[@]}" --profile tools ps -q sampler)
 	local targets=("web=$web" "db=$db" "redis=$redis")
@@ -172,7 +172,8 @@ cmd_measure() {
 	docker exec -d "$sampler_id" sh /sampler.sh loop "$SAMPLE_INTERVAL" "/results/${name}.samples.tsv" "${targets[@]}"
 	local k6_status=0
 	run_k6 "$scenario" "$rate" "$duration" "$name" || k6_status=$?
-	docker exec "$sampler_id" pkill -f 'sampler.sh loop' || true
+	# この計測の loop だけを止める。soak.sh が soak の間ずっと流す loop（cgroup.tsv）は残す
+	docker exec "$sampler_id" pkill -f "sampler.sh loop $SAMPLE_INTERVAL /results/${name}.samples.tsv" || true
 	sample measure_end
 	docker exec "$db" psql -U engawa -d engawa -qAt -F $'\t' -c "
 		SELECT calls, round(total_exec_time::numeric, 3), round(mean_exec_time::numeric, 4), rows,

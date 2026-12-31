@@ -125,7 +125,7 @@ BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure em
 - Docker Desktop の VM のページキャッシュは再起動しても残る。cold でもディスクからの読み込みは再現しない。
 - `seed` は並行に投入するので、IDや作成順は実行ごとに変わる。比べるときは同じスナップショットを使う。
 - ホストと他のプロセスの影響を受ける。比べる計測は同じマシンで、続けて実行する。macOS の Docker Desktop では、同じ条件でも p95・p99 が数倍ぶれることがある（2026-11-24 の初回で `emojis_anon` 50rps の p95 が 6〜69ms）。判定に使う値は、同じ条件を3回以上測った中央値にするか、専用の Linux マシンで測る。
-- cgroup は `sampler` コンテナ（[sampler.sh](sampler.sh)）がホストの `/sys/fs/cgroup` から読む。計測対象のコンテナに `docker exec` を毎秒繰り返すと、Docker Desktop の VM に負荷がかかり、p95 が数十倍に悪化した（初回の実測）。Docker Desktop 以外では cgroup のパスが `/sys/fs/cgroup/docker/<ID>` と違う場合があり、その場合は `sampler.sh` を直す。
+- cgroup は `sampler` コンテナ（[sampler.sh](sampler.sh)）がホストの `/sys/fs/cgroup` から読む。計測対象のコンテナに `docker exec` を毎秒繰り返すと、Docker Desktop の VM に負荷がかかり、p95 が数十倍に悪化した（初回の実測）。Docker Desktop 以外では cgroup のパスが `/sys/fs/cgroup/docker/<ID>` と違う場合があり、その場合は `sampler.sh` を直す。 列は `ts label container cpu_usec anon_bytes nr_throttled throttled_usec epoch`（後ろの3列は 2026-12-30 から）。
 - Streaming・連合（inbox）・キューの処理時間はこの環境ではまだ測らない（docs 側の「範囲外」を参照）。
 
 ## 調査用の道具
@@ -136,8 +136,8 @@ BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure em
 | --- | --- |
 | [compose.gc.yml](compose.gc.yml) + [gc-report.mjs](gc-report.mjs) | `docker compose -f compose.yml -f compose.gc.yml up -d web` で `--trace-gc` 付きで起動し、`node gc-report.mjs results/<name>.web.log` でプロセスごと・区間ごとの GC を集計する |
 | [compose.prof.yml](compose.prof.yml) + [prof-capture.mjs](prof-capture.mjs) + [prof-report.mjs](prof-report.mjs) | `--inspect` 付きで起動し（127.0.0.1 にだけ公開）、`node prof-capture.mjs --seconds 600 --out results/prof/x.cpuprofile` で動いている master の CPU プロファイルを取る。`node prof-report.mjs <file>` で、CPU を使い切った秒に動いていた関数を出す。`--cpu-prof` は終了時にしか書かず、終了処理が長いと書かれないので使わない |
-| [compose.eld.yml](compose.eld.yml) + [event-loop-delay.mjs](event-loop-delay.mjs) | `NODE_OPTIONS=--import` で master のイベントループ遅延を1秒ごとに `ELD\t{...}` として標準出力に記録する（docker logs に混ざる）。compose.prof.yml に重ねて `docker compose -f compose.yml -f compose.prof.yml -f compose.eld.yml up -d web`。製品コードは変えず、worker・migrate・pnpm では記録しない |
-| [soak.sh](soak.sh) | web を再起動せずに全シナリオを繰り返し流し、その間 10分ごとにプロファイルを取り、ELD・遅いクエリ・chart の保存のログをプロセス起動から連続で残す（`web-key.log`）。`compose.prof.yml` と `compose.eld.yml` で起動してから `./soak.sh 3 50 2m` |
-| [eld-report.mjs](eld-report.mjs) | soak の `web-key.log` から、遅延が最初に大きくなった時刻・張り付きの出来事・計測ごとの遅延を出し、プロファイル（chunks.tsv）と計測（timeline.tsv）に対応付ける。`node eld-report.mjs results/soak-<時刻>` |
+| [compose.eld.yml](compose.eld.yml) + [event-loop-delay.mjs](event-loop-delay.mjs) | `NODE_OPTIONS=--import` で master のイベントループ遅延を1秒ごとに `ELD\t{...}` として標準出力に記録する（docker logs に混ざる）。compose.gc.yml（プロファイラなし）か compose.prof.yml（あり）に重ねて `docker compose -f compose.yml -f compose.gc.yml -f compose.eld.yml up -d web`。製品コードは変えず、worker・migrate・pnpm では記録しない |
+| [soak.sh](soak.sh) | web を再起動せずに全シナリオを繰り返し流し、ELD・遅いクエリ・chart の保存・Mark-Compact のログ（`web-key.log`）と、web・db・redis・VM 全体の CPU 時間と抑制（`cgroup.tsv`、1秒ごと）を残す。`compose.gc.yml` と `compose.eld.yml` で起動してから `./soak.sh 3 50 2m`。10分ごとの CPU プロファイルも取るときは、`compose.prof.yml` で起動して `SOAK_PROFILE=1` を付ける（プロファイラは ELU と遅延を変えるので、それらを見る soak には付けない） |
+| [eld-report.mjs](eld-report.mjs) | soak の `web-key.log` から、遅延が最初に大きくなった時刻・張り付きの出来事・計測ごとの遅延を出し、プロファイル（chunks.tsv）・計測（timeline.tsv）・CPU の抑制（cgroup.tsv）に対応付ける。`node eld-report.mjs results/soak-<時刻>` |
 
 チャートは20分ごとに保存される。認証付きのタイムラインを流した後の保存は、修正前の版では数十秒〜数分 master を止める（docs §4.3）。計測区間がこの時刻に重なると張り付きの印が付く。
