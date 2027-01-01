@@ -530,6 +530,16 @@ k6 の `mix` の既定の重みを、この集計の件数にした（`fixture/w
 
 `notifications_auth` は、利用者が13人なので 25rps 以上では1人あたりの制限の80%を超え、`matrix` では飛ばされる。代わりに、matrix の後に 10rps で3回測った（最後の cold の再起動から続くプロセス）。
 
+重みを再現するときの注意: `fixture/weights.json` があると、`mix` は既定値ではなくそのファイルの重みを使う。`restore` はこのファイルを変えない。計測の前に退避し、計測の後に、実際に使われた重みを結果で確かめる（今回はファイルがなく、`mix` のすべての結果で既定値だったことを確認した）。
+
+```sh
+cd packages/backend/test-baseline
+# 計測の前: あれば退避する
+[ ! -e fixture/weights.json ] || mv -n fixture/weights.json fixture/weights.json.bak
+# 計測の後: mix の結果に残った重みが、§4.7 の表と同じかを見る
+node -e 'for (const f of process.argv.slice(1)) console.log(f, JSON.stringify(JSON.parse(require("fs").readFileSync(f, "utf8")).weights))' results/*-production-mix-*.k6.json
+```
+
 - **54本すべてを採用した。** 合計 168,343 要求で、失敗と取りこぼしは 0。疑わしい印はなく、測り直しはしていない。
 - **張り付き（§4.6）は再発しなかった。** `singleCorePinnedSec` の最大は 3.1 秒（`emojis_anon` 100rps）で、判定の10秒に届かない。300ms を超えるクエリのログ（`query is slow`）も 0 件。ただし、計測は1本60秒で、§4.6 の soak とは条件が違う。原因が分かったわけでも、直ったわけでもない。
 
@@ -611,7 +621,7 @@ k6 の `mix` の既定の重みを、この集計の件数にした（`fixture/w
 
 ### 6.2 手順
 
-前提: `./run.sh seed small`（上書きなし）が済んでいて、`snapshots/small.*` がある。`.env` の上限は両実装で同じものを使う（変えない）。
+前提: `./run.sh seed production`（上書きなし。約19分）が済んでいて、`snapshots/production.*` がある。規模は §4.8 の基準値と同じ `production`（絵文字 631 件）にそろえる。`.env` の上限は両実装で同じものを使う（変えない）。
 
 ```sh
 cd packages/backend/test-baseline
@@ -620,14 +630,14 @@ cd packages/backend/test-baseline
 docker compose -f compose.yml -f compose.rust.yml build web
 
 # 2. Rust 版: スナップショットを戻し、web を engawa-backend で起動して測る
-BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore small
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore production
 BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s warm   # 計3回
 BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 25 60s warm
 BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 100 60s warm
 BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s cold   # 計3回
 
 # 3. Node 版（基準値）: 上書きを付けず、同じスナップショットから戻して同じことを測る
-./run.sh restore small
+./run.sh restore production
 ./run.sh measure emojis_anon 50 60s warm   # 計3回
 ./run.sh measure emojis_anon 25 60s warm
 ./run.sh measure emojis_anon 100 60s warm
@@ -637,7 +647,7 @@ BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure em
 node summarize.mjs --table results   # results/summary.md（中央値）と runs.md（1回ずつ）
 ```
 
-基準値を §4.2 の既存の値から流用するのではなく、比較の直前に同じマシンで Node 版も測り直す（環境差・時差を消すため。matrix と同じく main rate の 50rps は3回、他の到着率は1回でよい）。`.env` の `imageName` で、各計測がどちらの実装のものかを確認する。
+基準値を §4.8 の既存の値から流用するのではなく、比較の直前に同じマシンで Node 版も測り直す（環境差・時差を消すため。matrix と同じく main rate の 50rps は3回、他の到着率は1回でよい）。`.env` の `imageName` で、各計測がどちらの実装のものかを確認する。
 
 ### 6.3 比べる指標
 

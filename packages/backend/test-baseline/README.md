@@ -81,7 +81,7 @@ SELECT (SELECT count(*) FROM "user" WHERE host IS NULL) AS local_users,
 docker compose -f compose.yml -f compose.rust.yml build web
 
 # run.sh からは BASELINE_COMPOSE_FILES で上書きを効かせ、BASELINE_TARGET で識別子を付ける
-BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore small
+BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh restore production
 BASELINE_COMPOSE_FILES=compose.rust.yml BASELINE_TARGET=rust ./run.sh measure emojis_anon 50 60s warm
 ```
 
