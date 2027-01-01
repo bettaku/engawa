@@ -5,7 +5,7 @@
 // 乱数は --seed で固定するが、IDと作成時刻は実行ごとに変わる。再現性はこの投入の後に取る
 // DBのスナップショット（run.sh snapshot）で担保する。
 //
-// 使い方: node seed.mjs --url http://127.0.0.1:61900 [--scale small|medium|large] [--seed 1]
+// 使い方: node seed.mjs --url http://127.0.0.1:61900 [--scale small|medium|large|production] [--seed 1]
 
 import { writeFile, mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -25,11 +25,15 @@ const { values: args } = parseArgs({
 	},
 });
 
-// 規模ごとの量。本番のアクセスログとDBの件数が分かったら、ここを実測に合わせる（README「規模を合わせる」）
+// 規模ごとの量。production は本番の件数に合わせたもの（README「規模を合わせる」）
 const SCALES = {
 	small: { users: 50, notes: 3000, followsPerUser: 15, emojis: 200, reactions: 3000 },
 	medium: { users: 200, notes: 20000, followsPerUser: 40, emojis: 600, reactions: 20000 },
 	large: { users: 1000, notes: 100000, followsPerUser: 80, emojis: 1500, reactions: 100000 },
+	// 本番のローカルの件数（2027-01-01）: 利用者14・ノート50,922・フォロー209・絵文字631・リアクション28,834。
+	// 利用者は、ここで作る13人と管理者で14人。フォローは全員が互いにフォローしても156件で、本番に届かない
+	// （本番はリモートの利用者へのフォローを含む）。リアクションは同じ組が重複した分が捨てられるので、多めに試みる。
+	production: { users: 13, notes: 50922, followsPerUser: 12, emojis: 631, reactions: 30700 },
 };
 const scale = SCALES[args.scale];
 if (scale == null) throw new Error(`unknown scale: ${args.scale}`);

@@ -57,13 +57,17 @@ cp /tmp/rb/weights.json packages/backend/test-baseline/fixture/weights.json
 
 ## 規模を合わせる
 
-`seed.mjs` の `SCALES` を本番の件数に近づける。本番の DB で次を数え、比率（利用者あたりのノート数、フォロー数など）を合わせる。
+本番の件数に合わせた規模は `production`（`./run.sh seed production`）。件数と、本番との違いは [docs/rust-migration/baseline/README.md](../../../docs/rust-migration/baseline/README.md) §3.2 に書いた。
+
+本番の件数が変わったら、本番の DB で次を数え（読み取りだけ。全件を数えるので空いている時間に流す）、`seed.mjs` の `SCALES` を直す。
 
 ```sql
 SELECT (SELECT count(*) FROM "user" WHERE host IS NULL) AS local_users,
        (SELECT count(*) FROM note WHERE "userHost" IS NULL) AS local_notes,
        (SELECT count(*) FROM following WHERE "followerHost" IS NULL) AS local_follows,
-       (SELECT count(*) FROM emoji WHERE host IS NULL) AS local_emojis;
+       (SELECT count(*) FROM emoji WHERE host IS NULL) AS local_emojis,
+       (SELECT count(*) FROM note_reaction r JOIN "user" u ON u.id = r."userId" WHERE u.host IS NULL) AS local_reactions,
+       (SELECT count(*) FROM note) AS all_notes;
 ```
 
 ## Rust 版を測る（compose.rust.yml）
