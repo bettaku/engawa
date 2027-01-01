@@ -1,0 +1,1053 @@
+{
+	"receive/mastodon": {
+		"create-note-public": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "g8gK+3PAlIRVsxpxr7UkMcQk9t48ws0p8VW33E70BtCyfsylRiO4gm8r5t572pQH4/tlWZINMF3kW6qM7TyveChNRsaAlOyIRiZaz15JLDgwXUILtEj9X1lnrck4mCNv00dtKr1qyCWvrrIuavVo+Edfs1T/1d0OAoq5HmoaqBok4svpCKzlA1eZ7Aan2fRMZWmnMhYX8EB/xPER7TtXulyzetunW3FoiT4JMRvvilWPxqxYawffyjmo3rc7QCTBjNy5uaVlON3E4a3LJScsYm7HeiPAjwATkJ2bWwouKY5oCdX1ap5VwFJXl3hlGMcJj1p4W1dnmUedocp6claSiQ==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=vyU0SRy363w8vgBBjJnDtbSPIGDF8t1KpKfvCetjgwY=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-cw": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "bAYerMWBdz5WX6zXrsAlZ6/36guk+Qzz/E4VVQrB6VQTpTx0CitfJDSgqNABOGGx+DoPzCD78iykiW2Zn5jSPRgr07CxiCpg7anB+Xe4x7gJMVWHnNdTposWWV1oFFDJz+u9FxpGnbqeILg2E1zAKVxG0STMvOhDrqMkyXPqV5wocy+tyiCSBjUfxV94eoTiK3WlK+oXOv77P0d4gGRAi1jhHcyAMIsdxGKQCQIqaDAvlGfqPlyXECs63tXgAkUebJgpiEzom10AmD/+zbn7ejmUbVwH0A37lqyRIxc0CptpwpCX9t8pUfM39NlyfyLElrtBYjfFNxhdqGrYAOt6hg==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=VApOx/Cxql0q5tXKCmm4RICfkiZbDe8Kywm6smbzjR0=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-followers": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"collection-synchronization",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "dI2AnM8Q5vTDvD+8j1TergoKAToeiw0QYiQRpj52iSHvSPrGcu7x2Ekv6H+ChhuPFw3e0AB9EdB28lzTwabH7oJ/5FCDjOFmhsS4LQqq+HmxB0q6DBEtv/2MEkbsjIXq2TlsBZoR9nt6EGwv59ZI4JB9OWD5624vkZcgX9yA5LLXKQAqzWBMk3BfCDRwBHjpY3w8Xha1Fj566nQ6roaCgSxr5Ntl1dIyfKMTZRnpXwRZB+SZKgmHYB4GbXzvnTAGbWBJ/cS2j5TDaKx74TCFGravZWQbgcPP79I5BSPw97WLZCLUH1QEVhiu7DB+0gUU5xUyiuJ1q0hTkjxHdCH83Q==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ncollection-synchronization: collectionId=\"https://mastodon.example/ap/users/110000000000000001/followers\", digest=\"296881290a15a4077e63ae62bba48e3f96c831dfc1a5f865befe02968330ef77\", url=\"https://mastodon.example/users/alice/followers_synchronization\"\ndigest: SHA-256=E6rkxepYiZ6bSq3KMiOEM1vhrgNrcVL0R+SKtW5uGrI=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-reply": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "MI3B1LZowVnJ5ZY4MRit213nfS+/Vpzu9ooTkTKsp5mceOC2MmQ3WSeWD7Qve5w+Fa9DhJEaeIg8xXOYbnyd1A5Lwu5v3cbb/1fCXlp5Igd4ecfkObRRrZaDzF3tC6beWJbrh+QVYHKTinQ0JD6OcNW3IdBjuvMikUM/WFVC4eqpuEL0GQesWPHRTMTN4aJpNWy7fZdcoxAA3ZzzV06dxZYpUUyDvdmhijJPLZi/ljPmHhkTZ4J4YBva3cq3WRIHPq6z4KEmRunBKBLPQ96X3JQIYITJaBskjPtU0V5qVMYo7HSazlkGt0unweXRR4HNPyQR6pXB6v0gsxAZd2NtMw==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=Ng6P27BgocNqeJXE4IL95IY02J/yXk3JyrDOl/td/ZY=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-question": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "aw0EE0Kn1qYyTRMgN+ttCt6QhBMSrBObxiaWzxrECs3/EgZ+6JCahNaWMrFIN3tYQlUeQxceop5YCXVT7RGK0irEsGFD5Jpln4E2F48y3A+4eNibMDAgAjeX340arNSpHIxnVwXdnlSI9FUM8MJpwDXrlYZpmVZTkBLxo5wQt4R4mamWbSVrDDk9FPMjMWBfs5PeN2jaoPHhtHfwrPmD26CojIuNvaBw6ZVSZiGZMJBRHxH9PqPZuVoYdESKcCejColqUpUHULEooaaCZTlOezTme4Jcze7i5kHvwJluykO3sTjIc6wWMmLtQKyCttjmQahgDHtZNZPNRW288DvMlA==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=fchzMKE93USyVTxqqSPnzr40e/35VMZz9rIJBOX7ROQ=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"update-note": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "qwVHha4/V6mWf5nVEpbZKBPtW9TabPdLe3Ojw3ok6d4COL62ZBje53qXxHsmF/oSsKn7RNqGSq+OLlbNk8qSYmJE+OFyhnWDcihxfujYIKz7uIf4acMixaGb5dx9ros5mucGlL4JWcNvCKOTosPHgPRzP6BA0uUdqPLBsf/usVHRhFSQrKO+EPr1yWF8KTU3BwR630ypo/BajMR9fka8nuk65v3PZa/xRvUaH0IELB6V27rt7obfFQxZj+HW67Aa0jf76yo/aXIdV5Sc7DcVnyTYg+jz8+2nKDWBWJGT7gscri5chqiE2BVPlEY1Np9JAqJHxZbHGThfcX3uR8dxrQ==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=8lwDvdxtS8JXoMs0O15ws0+W/mIXAmycuGPM+OlCDFs=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"follow": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "pCZDJgpPHuOqlRxqU1ES3A+BGI+w5Y+5OW4sZDUb0AbYRP6tGVVOo65AcMGksYWQjqRPs10H5ax7fBLoOJvOsYm/t460F169Xqc1B6GLtrfw7BwT5G0SW5v/FEKnhcFbFcea3dx4OCJLEXhZLdKQlvKg9y1Q2zzWX0497S04fDHB9Sjy0P8khIzm4D1FN3QDTI3rKFGM4RSUlsdJQ9w9EkjFYo+N+7ZQ9S3BTYHC9kEJ959YYVJgnAEvrwm6mHY06asgyIIR39obATrtCamMeBq8A3LyEwtzG1CR9rhBnSbDscjNCaqMsPXlbMazeu9CFe3x7PJqPMEB/g9bGr3rJw==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA=\n(request-target): post /users/fixturebob/inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"undo-follow": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "njWe19NqqiMJPriFdSE4OAgEhDnWAtXyAVLTuWUjIpsxjJxdmK809F3NHSyhx/D0ODQz/Uc8+wMM7aA6AiD20qlQunaB/kqRQ0jr/UgvOWxY5ohU5EU65uxnuV7L4SLD2zNA/FooDH94x4kTraDRVJekguCamTzCXxDzj//xZrNO9Njt49BgbA8JiKh6Pzx0jTT9pnKxW1U/AJwxP56RKLTY7R6XNopsoB2J3loHjWeXChvDCvVp29UJJmfkSMLTVzq2GK+46Vems3z52B43cBRWkbVc/kBwJqjTbySmpBvZfyrD603zByFbFsc07jPqxj3Ntxdnyr0KHYqFq9NV/g==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=SiEthO3MIv+epYJBDydC618e19/q1mnYW6ZxK5dkjbo=\n(request-target): post /users/fixturebob/inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"like": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "yD+mNFdNJj/mP1PjXr+MlWePTqobdOAHMQS0BMVtzFNylHCaB/rcx7Hzf4au7rSAqUWtU6foANWbBeMEFNLcp/HCIXWH6CQbtgkv861KjrVqiNrYDrzG+PyJNgf42yekLwKlWgCiATA473W5l7rMKyMCJKJ29a5lHUrFCZDRhM3ncV+ytbdGAh3VorFFWVW5j7W2YscSG3jtGRV1ofmyeLFYmmEtBqDx3wF9SkpWR6WIgNLaSpYBkeOVJLRK42MSXGHZp4b9NYuE3kz01WegHOndVPo1+hS2K+LSrpdvKHANDJEKOQ58QCml31HdJPPVNakDGz1/aWgr7JPtpduVCw==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=v7UT8r9xXLgLnozDw2fLKVtYieiDJGrWIIQPteDvzmY=\n(request-target): post /users/fixturebob/inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"undo-like": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "ypDpevstdfDOkn8YH6rpAA7XLUH03MbJkBVp3xNlOThQOcxooipnwrdt74Kw8f3NuCl39EU8VbyxDRpjAiiEaLwLn73RFseYqI/QKer8azy2OI0ELJrLNyGgEKt0t+YIHPOstmmqd4gBcsAxjpzsYTtABJQsX4HTeP8l004phlF+dRlWm6OhtlllrYJJLkKy12Y5L7m8Nilj5k43GTQIAarPC0dPh4BLsO5JvGSWmpqFyYqhqwRiUfKsWsSQ422qz76IlokfRLurVILsKdG1Te2oN2AwlX3B/nz51iD+QVBrEDPqJ2BK6zq/C4WnrepA3r4U/K+w13Os6Z2//cpT5A==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=6Iq4pS5uNPX0HTbNF25mCdV//5H0SF2fG6OqwcBB7g8=\n(request-target): post /users/fixturebob/inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"announce": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "X7wwr5oOA5tSitwvnb5bYZUnXlahBU/pLXiI0rGr4KquzQVslbneDcm7y3dSbv9NQtOxdcK+VCAvp6T2GKUFnaS4XTBwc0Vgv9hILtHClA1ixVLy4kO29i8hD99AgOEdaOjurd0r5cgyRfaj4WJkOk2uk8VD2mV8QMXzsImTqw5+p+kr6JlF2+Sz/TkDMnjZHfkzlAKMXOXOwRDc/Fua3TYVONvQikQR5rzI9VkqWJ+qR9dlTEbFG+Lg0WLUgO2jnl1BTGYynAo1wodWA9Ji9SgAHjpvX7Vp++vyLPCZujOr7F3eJJA+g1cAEPlzl58YrO30S+CVjlCkRZy/vNnTPg==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=cYcWPQeskK2Gj2QTaluJxle4OvNjg+gtSyJhmWQ35O4=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"update-person": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "alwOhq8FScGxfVoShJppuOEGCnk4TEBbtMnOZu8BggL0oyEDG/8D1eSkfFVhSLqDIF4EVAnNMepxnPqXUJk1ZfeMXfxUwX65no8OuPS3bR8hlvxuAoZX7NQ6UkOU/jEZPzmabj4A8opnRGlAtjioqTtElRPf/5f20Oopj32fRbbHaLKQ0U0Pv73InMuhlZyiR9bErhVbtYoFO8ncEc1EXTeGA+/M0dUoZoQpHgIgAX0+BIr/XEhu0T4aMH3I96WSfrjI0lLW0NMfziwBSCOl68oC3jscmrHVwiK76syoXuTp4OM2TLN0jDugXtrsqUU51/AloE1stKTqotSDGfzI2w==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=8U1m27fgeO5sng7U7SyKZXhRSNEGZA0LbbI3e1LcP4E=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"delete-note": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "ocw0q6/SDWpOxDgbCS8rwZLEAvHGlVOhJWQNV+3FkIInzCYkDW8vvHdhpuVps/cw2LRapVaZ2MNaGMfk4vpW3x6BEdIkVBL+R4dMBprkpUDqnh3tRlxAqIMkjeUu/bqa6gSMAz+VgRJK3dRGTl3vC+yA4aRD9sUUB59YYyYTg0PhezIGAW+DPGbGGY1ZzOPzJwvbQOEJJbME+JggfaOxYCnrbDx+P5FxEFDUEpCvG9pGzFG+RVrVyhwWzboT/c33KKQtB0NweBzaVCCGGkotnOBdpVDF8bgtiUu/PjtoXIUxBa6S2PjZOIj619aqcVGMJJfEtLogFRaWwUeKclfB9w==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=6yI2Hyho86BlOLHAhdjTDwYGH90/v0v9uAPcNEMY+7I=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"rfc9421-retry": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "Tjm5QGfkis3N3PaUPnm6dKpzJgR3Btaw8LauhqNxJfyXfYJC1GLIyACbHbXmdOs7LjIUj9a+tNt3k7aDdo4FMrRXCLcym5sHEW1v3I+/+8U2fuh14BfA9dT1I4+1Bqg3CaE/OSpKKW36KhXBe75CUcv4mqvOd3TsziPvGQyG418OMe/oaI6feck6zoHvu3iR++gRF2anpkiSHaeriaBVP2v7R6dGIWNIS3dRIzV/aFILZ620ex6PUdXyUuqubQVTxxj/xYnTJlUqnAi0sYuxqjyU+hb4LL7aV5DgLEqakEw0sGN7bnS6eOvUpFvZUlPkaoe/mzMNh+/tyB/Df5Qtew==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=wpBAMDnp3K8YM+yZconFRmEQukwYdkzAFhT4bo8usG4=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"rfc9421-retry#2": {
+			"status": 401
+		},
+		"signed-get": {
+			"status": 404
+		},
+		"rfc9421-get": {
+			"status": 404
+		},
+		"rfc9421-get#2": {
+			"status": 403
+		},
+		"delete-person": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"host",
+					"date",
+					"content-type",
+					"digest",
+					"(request-target)"
+				],
+				"signature": "rDgE7zVjLimfBv7VMy6Ek2uLej5EUjxgHMuR5aaNICAWgWaOE3R/I8hvqScscHdFarKLveJdp/T8yPvnBbtfH6aJckrY+b1vbtTrl6RnyZ8frYJ+GoED06uOuBb2gQooiAmcT7KlWbFUFRKO8d12953BCAocezb+mBVzrQIC4323ZWjKaNfXKANOKvQE+7jeB7GXOr8Hq4rlUQJEipZ2SY4RAwHpe6mhxkh6EuM2L0qymf/qX2yiMLmQIgk7sWoUYyavUe8uD0PZvb8Lu7m6aTADAXX5rIcqln8W31wEdZ9cqfM1ASC4rnIY7aLGzXrz90APwLCJoIxi4C5WXn4v6Q==",
+				"signingString": "host: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ncontent-type: application/activity+json\ndigest: SHA-256=2tX1TcY73cyQcAy1xK1PLtReOb+M/6jiI2FQ8KhCwXw=\n(request-target): post /inbox"
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		}
+	},
+	"receive/misskey": {
+		"create-note-public": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "mmAUFz8D9VuVI5PyS5TVENPikMGi9z8r0MH0F0uZIGcfh6Jo9aoBt6FCJkT3woo1UZWYr9W5yuQjc4lOMN12ZU92STe1/3VVcOceuWXEbw6qx3rHwUXkJKZ5MWi9/qHKrRS/1Cdoqx5lOl/3Z4boTrOWrI546lfTbzorAulK8iOyXXpBOrHSS2LEAY2C4nRqEo49xNqlAEmNa47DgKqD2APa6sbiRfDcQjkDFFM51CWSbLQ106gwvkfsMvs1nOCBbB0II57kOYkx/QQ2TkoS2/yGJV+2AF2BwYWmHPYavFqKgm0MK7o0nxF+p5yaa4qLHqT8VsxEm9XvZKhXds63sA==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=SZqU0qidLt46Nm2wIcbqke2FGTD5/A2NItX97MMI6js="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-mfm": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "dcI0Jleqs3PDdJ5jWj9ArPxTVH6hSLGdazzW3ouWQnvSUFKLTBEjaOUT6m+5Xt5pHK/hZaMRParkwwb6TV9roQFWpk7AENgFa9OYW/GJ/YPLIvxiR+wzMesOQbjcnE91qoj55aXEpWP4qy722eAEdkLQ2PsA6OiCkC3HWgNR+a1gkeSXmLQcUAX3RzH2d8176d8LACKd0WBNBCn6Rw/XBVOY7oQREO4mPmWZMDzarK33v+jTzT0omS7gAgrUMlcAzEjtXh7+QWkjcWhGwU76yFDYlb0K/RvwsFzn8UVm9KLfY9bcj9D0GtYzcMnbyrc1WZXk7AijnXG+GIq/v9ljkg==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=DPdIReO8G5VsD2DNoACTQ0y3F6DdGj/Ldl7DzfBSLss="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-mfm-more": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "r9yTq0q4jQKyEzCMI6OlcdJ9WW7OL6n9FEpS0Qscvjefz1+fvH8OaoJ/FZcP3IAUjXmJbn6VJL57P3Gyt38/JwVwOV0Dmn11R7UbNC7xDADnCrPQ5J2/UXGVcaMqugh8lpVJJ8oxLOx1eUBWTAw+G/xVWOGHcYzwpfPkKVvZsJSLO1nlgNg5OrQFz6CTFiPq93rEM6gnzigO/EfbKVuwXf3KV6wDxbGeXiKbF1NA7K5kqN0GVzAzAoptoLAOdvw6JW9uC8SquqGosieBRNiWnrebUYDO8iD9B1MdmRsquJo12I6OqUODNBtokjLnjfZqvL2ONp/iP4LNtEpkzcu23g==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=BOWZg4hh6sq0c4mbTUSp6Xm88fc7d18RTHI/CwHwWNs="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-cw": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "SrC/6UVM7r8VJ02hpn4sR5Byo9kB5uRegX3CK/YSDR9UUP/Fk7CXngC6R9sQgsPhEKhvmH2DNZKdkJggY/3Zog+xjzXMosb4CifrZm2TSNEJTGBtUzpCOZzx/89L/iqiYH1XaZI7Pa1FsLEJbrAElBS1tvMMjpodkp9/chyJM24S8mKzX6Na/ekDTmWVV0P7O4oN/6EesR5p/3mBO0t9MEnNKd2dpEFLHkXoJJrMrD1KbXdr3lPadhyP8/0jgZhAS2WsG7Ge2RS6XqeB0mDVewqtBmWpB6EZO3DQDab6TyZKJLYWflipHXYRWTv4hXZyluwqdSM7nDpB1v7PscR11w==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=QdZ4cdiIYs04lPiTrxhmUZLbAg2eB/ULRW8o+v+kxhQ="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-followers": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "wBpt0i+QR+HGrd2inq3v+iBGrqEub2V5tU5DuaWHMP7dLOimJujllNwinYG6PONSbJYvojiRc+i9cTIpKPi6RyXgNy2N16y0+jkpiTzhRygTderW/BLvrcDPyaayjRJHJXLzZzKC7RtqX9u2JRTvsZRRK8Fjcmtp4v8VCP6SM2gJQI27O/OJCMvjtpDFCUkZo5qqR7e9u9ZBsjFyNUSypLFwJJE9czRr4u7VfUNTugLCzcVf71cMyBI8hjbQUPuSGi0LMn/HEjDLsgTJAdrv0vmczEvv0ZgTk55X0GeM8P+6kUOqF5sfkiCCt8t6h9r1nto83iI1/Zsr5qcI132ZlQ==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=gYgpfsG+6mVHwgNM5v78lA1N1RQyKPH855SEHXYRf3E="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-specified": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "oPaB1dY2W4VYzlq7yEI1jYFgIgx/iHRrd+8wIaNfEG1CwQUUOLt/p8pxEqroZmoPSvCee+6fSv8yVnC/z6I9+1HghDYnmN9xjYsOwRY5OsOdCti7lS0dXTjoYVk/h1rnvjxIM9R304buPbVsB+TAIEGXBTYNw5HjfuTDgPgMhc2caTLq55ztTYjd+laH9YW198G743DmIMLe1suxICzFnf7PVEuPqchAjnOfTZ+RmmMLuqphg5frPukOuz9bq8zkI6EnJcx/fxoOwHOMKzHKcK91ZAhI7L/13RerRsC2JmOo1dXC+c/94BbhA+c//H6ZgXEL/fsbQCFdCfGN3+/Abg==",
+				"signingString": "(request-target): post /users/fixturebob/inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=s5wITzu/sXQDohbUi3rn9xD8XALcqyOEv0YAfNWco6w="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-reply": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "RM9X2Nnqqkb32BGqakDeuazfOQboItkhr6/W+O+slE/pp/c0rRN9LAGh07rQ5l1V40jsxOnFK5a5ZEgsDFlb8IlCtIKXq17zk1b3lrKlNiuMdkwjdAT1XlUONgz6aVdLo/qe+f9g623L1V0p7pS7t2+Zw54ONrbHYKL4OkPAEsvczkVt7aJuZ4D+cuehXXsrXUNrwvgu6RA6O0ZEdxjGR/5CJ13iimdzb3F/pq6HF6xzPJUhEmEfXdiCIH8yh1Xy9XnixbkhrE/TYXSSAq/St3jtM01e7wpEm9MUSjrsKM/a/s7IUihL3HnC/J635QDebZM38Aw/sAjl6KzSX/3lUw==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=nmQeS/8EuX+enSML9Yu+y8WHWRD4iIOiN+JZvrQWrvY="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-note-quote": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "GpWySgRe5pi7/dNmx9jrTe95iNr9uHII3rihpD/R4yIwHHV18wvt0nmJb9712chZfcV/nYBNw7a5Q0t6NRRfi0RbZbBlad2bCBulMuMOgjuxPMkUEH6E/Tr+AZgRi8B0nsV5zqGxrTKZ3w+L7TsAUIzjQcY6dX1SYNhVVFHE2Y3KP2p1AiJZTk3wTdKAUkYNuKKZETSoMLtenmwFD1Eec8Ebd5paE7hefB7/B3XCFeeOK/zdSRC2bmvGgUSxPDbbjSaBGFj+iC03Kc6v776UpK+Z8PRKvntKkNV1Uh4+LFZW8T7IZhbI2D2fj2UMFkhPtDE8NdRBvzHhZfAB1DgKUw==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=Vj3qHHmcvC7CWvYX/JvhJPbRPjGjFLZFbLG0Va25OeU="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"create-question": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "6DXQgQLYMIQqVwZqM7eTOPYx1Y8b2TIekvs8/R23ljGjQOdkkyukxxhyNpxAHJOUXd65am9SC1t3pg3aAf8kXL2Bk4AUOz1y+PqBooGXyPFgPsVIGANh+90vka5Suss5ImXYqGcInZHT9JMb3Oo9SUMsPlIh9UiCL8cYyuYSu0l5aCuG4YwjLiKByP6q1k97Wj2N9A2Px5VjpbN4KCPLwSRj+FXu4Po7qXo+SjzbxV/dBTHWIr+959M8D4eC7sZUzwcTT/ll/XFr3rxF4o6uCB9pWKvUFgVK8Kn+y1IJFeE+hDjhiZCyqHOF3I1fA52/aFyLsRPu4aMvbUHBGSe7RQ==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=0YJj908VdC4pbYEtifZ6v9bvihY0IXtirPZBbbX4b4U="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"announce": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "lVxXHijczLgzHtP3hfL5FB86nmr9OZ8wP/UFIby00FlxKUgalr9HhpDYtKdx+KADZLLvKtgshe0EXbIaEqOqQEoCqthin21KAo1W4q3sfKkHe4iff1t5wJ4HNs59V8Rp1N0HOfID5l0CZgNoUU27hWQWhflOUj45d3KR2dTfhAVyGQNNGCoVDL39jpZ5QWtiI9dKEWYc3gm4m/XZ//Ok54f/meWuZzodrFV+qJayzwxrwo3mn8GPQ/crA7yMu4zHVPfX50NzYhvMppFRGhWCF8A2xhxCwlFlH4o4TILIYg3MDbndCjAGJ+m6pwAK9k202q7DhZSq+fbMTRK5LGEZZQ==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=DSrnzoJFLymCKEk3k/sD90hpir36+Nwsssdznkff3gw="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"follow": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "gjM536h2nw/M6fOnSWJ1yiAn+oS+z4TrBOdI8zvIJAuFPm9b1M8fMSMoa84odgJ1LckgNvODXNEwIzoFRiQ6mt9UtIfmpeo3pCZPxWwO9k02GjbJi7OGibk5zuU/XntmbBuvpea+Z9Oz6s9ee0TmCkYZiie7oOii+wS4HjzTULCTekTRK1k8IEGOIlY/jLLtbbaJtgaV82qHPFLhVcy0Ifk99n+qykSYZ/2M9md8dVxn1CdAWKjP6pngK4mIUGrZjd+YfQO14XyEHbM+vkdsW99vkcvJmF80Waz5Oqccu8Msey/Kw/DiHsOg3Y5U7VZCHeRYL0nti1vyE3GnI0lBgg==",
+				"signingString": "(request-target): post /users/fixturebob/inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=Pf/H8enAY5yxBku0e9c627JEZTPUn8LUD6j1L82cPnI="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"undo-follow": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "x/vSTatSO2PdqvcH2a6u1CqowmvCIlvPvKk2ThQNOWFQ9nNMtAtlqK3i9o/nJTiFm+Q1iJuT+Iq1XMule/VWkJOPJRXYG0ULHCBCKThNXhnbZo2D1S0sMbRrDM54mIE6FohQujd2hC+K8CCn+Ovcho8zr+jfa/G9t6vYLsGGWERuNdxk+Hvq4AZx61Pgm0tL1XrUcd3qWkpIF98mrlDG5R9d5lryGkWaNucJ64CwH80xbT3SuyAar364Z6i/j7JqgL5FzaTM8S2wKOsMR8DqTm/wA/cjGrV7R3LM8oeCYbWVWV/Wd+CWyarzi18Wo2a0zt2iMYdUz1Rrhf8hH/2Quw==",
+				"signingString": "(request-target): post /users/fixturebob/inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=fBeKqmBP9A96YGkYiRvmFMQ0HwjSPUDQ1XuaQEzmRXw="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"like-unicode": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "PNRJ91oojqYjPt8+8WXyBkZyh27aDKmw3lifrm3grpYlmvHphTtke9xUyzyxIzxbdJM7aX7FfGYlpAcEsqFpaz6Fm8BZn72U17UVmYeJIiINbuE8ra0g++3vD/FEJLRrD4Nl8MSuNjFvZxifSi2PsSTGpiBsYSmX6oLf+CZkw7Awq8Oir+kswrxsOIQMA0dXQfC+GJ7evU9s0ioCJzRK8tyszg+29ERXB+SZQMwLlbkbsH90Q2UhMrVJjRDxwzFMbLw/jqg9Y5Po+01Bj+QGfpCKR3pANQz238sZ1NkoIfbBWzDB0numMMLixFKxNDpk7CkVNptbJxS5KwHqBFCfwQ==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=zjvS0B8j9tr/nIRe371Di1yHJQ18SK1Lb0CYyQxRroA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"undo-like": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "XzEhWt9AbJjhCsc/2tlC2sk9aSWPJ3pR6AlVrP9NJ4ynfBK/P890hdN5+N9Ndt5XeF+IgpSQXLM5pM4lC6oxTA2+apSIerotG0gQ83k8RXcgJ/Dm8evl+EjBqW0FPJkLnbN6ZmE3unbtGwtCNgtEEVk7VsjC6A3u73QHaRm8srsRD8MpI2RIDC4AjRq7/02f9BH0u1zhsZGcKQu4Q3TOO67pbB4CyVzBcHKq629EqBlvFvlv/LKHCWPyKxv3J0MjgbBI+wUTV0KSS8D14gYtyMJGtkxK8nDx26Xk9R9o+2kSpK0K1DY1d20muklmNvOCwfyCKP1vXrGwYj05glCclw==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=RcsCIuNvZLqNk+YvvKzKtf2HjRkb97h/BcRD1hIPv+c="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"like-custom-emoji": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "PwkLQIqlnCdxtFd4DKtlIhDBq7ze3RmgIFO6pQRgb929Pu8Q7hUj6jtk5tDuNp6OxIMOJ7WBhcUnNmRc/T0FxZY8XpfAtaCEd/bDQEqNo0HQtQWgFpdIorM7h5DjFASHfa4KNWAj8AA1HWVTUcS4Q8K4+5yxQxpTlHvdj17rGZNrnYtmvJwboSAsBtmu5XBlhV20qgHWMntOt1Eq9L03qVqz+nt2BC6MoRIX7EhNbKi3YaIReV3GEuudK86TaxtLqcqTbifenQ8SAJHAhRS0PldncVqRfe7XmAz9/Qk55w4TAcuJrc0fLBQYRxP0aGueHckgrOsIEfklnoLSpYGFFQ==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=QPGkHkGp4Li3UO5rDdNbi2++VxPSV1PDDViv9jsIRoo="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"update-person": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "Mcz3Zp7O51rKRHQ35gLtFircTHwsuIc9hreWiiuyQGECugnDYLx/BpA4+30B2gdj2YCcC9TFF24pUjCNRjlneoDNE192yrwtLl/1OZaNc4N10RGOqFIKdjRYJl9XG5essRNYSMdpfXQBvRVbscJjBHXXeTo636H6+dojYV3EbyxkKA8jYJ53qIkM21+fD29MSdC0QXKboW1kkOOg7KiFPA7bbyEceHWApznnzzLYbbTbnRbN1D/Jt/BCAQL/9QIJzv7NARVK82gZWV/O8BjUIsulIPSvJjpv0SMQ8x0RbckQv+mD0AfiBOUCWqR/m6ZPKGWli/Zz2Do6hucxYZkOaQ==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=vAogj7SqQnShSsO4IgTM/OEo6mf2N5OnGKCuWi3c3+s="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"signed-get": {
+			"status": 404
+		},
+		"delete-note": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "f9dWnizXo2MkeRDwkFb6OQcJd4xdEX2hf7wkjuFVHVHoJ5Xi0SqIMpRU7mD0/N7t3RVwuUgqLFa6B2ooncp5Lh4uGi8015bCcOXIZwROyaAXKjhAi52HUsYlMhakAKN1PFOb4PRIaASs3Ad4zFeW+u1gGZ04Neh4CsLEF+9+jLO/iSz9Nus65hn36JgHcGCpbPXrVawma/XK7+n8mVMiGk9uBAxt8wu5Y8xTL63qUkR9sPLQUxKPsKHjx/OfaWNXCDKvvjyvhEQsCS/6veJ971f7b8GXZJJ83w2QfdUcOOM/mE8MJ/MnQT0lHxv42hb7ze06Y5ocdI3TnSYBwv4d8Q==",
+				"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=CScWNbIbQiRteI1PA9AhQs2Wxp420X2b586QH3cJJvg="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"delete-note#2": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"date",
+					"host",
+					"digest"
+				],
+				"signature": "uHTG1g78nedoYiUWlv5cUTLX1xnq/zSeyVLs2nn7ketoo3IKtFa8tkcvRWr2f4/zGHVfE+jmwXJyiK3VCTk7xAsRY4yud+oi9bK5jTC0NhpZ4Jlwm+MhPKwViZfrb39Q+ZxeEuQgNTynEHTDLHMJ6059j09gKamBXytMEqxfi4z+Vo9l33gERNMtIVzH5cz2FWWT/L7JC6V50rLw6MqLN8hsKbONO8mYe0yh+WTWxUn7vcUqdNB7M8Re4plFa3G38RL4WisAANTqIDVTwgKi32B6v6W/zJBIaNPoS9/e1tObDA40y4ne8JXpFP3yfc0rKa7T8MU6ooWj/rIaYYWSQA==",
+				"signingString": "(request-target): post /users/fixturebob/inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: engawa.example\ndigest: SHA-256=CScWNbIbQiRteI1PA9AhQs2Wxp420X2b586QH3cJJvg="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		}
+	},
+	"receive/synthetic": {
+		"valid": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"valid-authorization-header": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"valid-digest-lowercase-name": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "muQ6t8LLglFx83GiCed6BcHe+UDNmjvTv0t1/72IBWbivartgJYRlCUJ8/j8BMnUOu4/upZrkEsOKriwNJ1xcEral/VjuJ7m90nNzQLo4aYUyNnE6vh/+MCkVjNJENBLIorvAIm7DnY9O5vnr6UJPGrtgiUm9U4zHv2p3s9hc6O4co/CHr0wmOyx7WYKdy56ykIE5kaGS8DlcO/G0GhR74h7wcH5H3B1jH1ktYCw5raGi1IKH1h4UZVixkbjJBXNv3nAbP0IpVX/8ExlsPxdLRNdoaFEsjMqkmb/BShKCv9TbBZ4cNgZgyoceGqp9azdQfsIDUiSSNTFEVb1ZSgi4g==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: sha-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"algorithm-hs2019": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "hs2019",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"algorithm-hs2019-sha512": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "hs2019",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Zm2DRfo9EasMGCBuPberF0vk1MOySUYtnVpqEK4M775El3hpPbN29O+bAw5gbVflJzeIlaBDKUaW+A99aCGR0SZ2UWu+zYPmO+mHlCPQxl4pdvK5e4QyZJpwg9cujjqNvU8t4VyHa4ajrhwlm0WOR6+TX3EseDjMn/F5bzz8Ce1wfwz6W18np2AZAcGNViRyNN+k8LWj7ZVCF6le+/uM7IZjFp6C/EFE3BQ5/bA2mlglNErXdMSUvnsc9ljk54IbWParxFTXpl2JDOGVJPXWGCOKtGjapiPyw2Fqvh7xbeIeZyC8O74eY1BMlggcYjB8/sjuk1fPaZOHL+c6SWhPtw==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": false
+		},
+		"algorithm-rsa-sha512": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha512",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Zm2DRfo9EasMGCBuPberF0vk1MOySUYtnVpqEK4M775El3hpPbN29O+bAw5gbVflJzeIlaBDKUaW+A99aCGR0SZ2UWu+zYPmO+mHlCPQxl4pdvK5e4QyZJpwg9cujjqNvU8t4VyHa4ajrhwlm0WOR6+TX3EseDjMn/F5bzz8Ce1wfwz6W18np2AZAcGNViRyNN+k8LWj7ZVCF6le+/uM7IZjFp6C/EFE3BQ5/bA2mlglNErXdMSUvnsc9ljk54IbWParxFTXpl2JDOGVJPXWGCOKtGjapiPyw2Fqvh7xbeIeZyC8O74eY1BMlggcYjB8/sjuk1fPaZOHL+c6SWhPtw==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"algorithm-missing": {
+			"status": 401
+		},
+		"algorithm-unknown": {
+			"status": 401
+		},
+		"date-300s-old": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "r4/thRAjv63oS4BRU6fRGzc6FlfBzUtdt6Y+cvdFvyv6sPZQkPPQ+UCb0H2gypNEzmipHX9CE8Di5Z6aUf4jKdxQfNcJp5PufbUz0TtPzWexRRDRIGohymfdcGJ/iY2vLBMnYg+zUOjz8K9KJ/ctUvuq3uba+M0Gk/EkxqAefZX6EL4bMN4ZsJ0Iu6Q0RyiZlp3MkQ4B8Nd98/zByiuCr/UDnoc0c1ahLcEpzvoAntc3pLGiQHofMObfuPCSi53HJ5CERvsec0ICc8xKp0KDF/FIypoJA5msaVQDzjLROttrNUAGe9WHtaTtghtJDIN5YclLBo2EBNODrDZQDWijYw==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Thu, 31 Dec 2026 23:55:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"date-301s-old": {
+			"status": 401
+		},
+		"date-300s-future": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "A/643CYEWNoSMTllmwcNT9sJqC5P6/OylTZnGbOsulFWNV37jdEu5sHvnqhLHCQS2lysRoBpBXi48wuNdWdUeuQbo6UvdzP8+ife+7GdULRwn7Q2Ihs9hNr/4O+mZvPeQ8rIx/tXiO6f3mEHAMGXvERD7PBmVinidiHL14vwRG9f9SjjW8XbYD9cABJjetCIlLq+prT/dHuV07OZ/sqMsUxzoT3UzYtbRhMzHqHitORP/buD0lAbNrRYVfe1r5NdkJouUUKuFtHCzM3dUEM4dHbR6Nsllj8GgueNiDktarm/jCupuodSdlkTFsoK1qUXbLEa+7tUjxI7REUZpmIXpg==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:05:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"date-301s-future": {
+			"status": 401
+		},
+		"date-invalid": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "xrZzn2QXvCwbemuCHdvw3ldFa1ugQWIotWBh331Xley+sxIa8PgAM5ReecRH4fF9JaB6fPXWa3QU+0pGO0WqwnA2RkTsGB2+b/vEvhBhhh+2aOTmYAxjAbG8bLROt9xRwW3w+YRpmX7lwKj8fRgOI9HgYDmEOgbD71KUCvuK57Qqixz+oRv6V1hfqOh6Ajn9b/enEnl6DSLcu8Kb5LiD36SR1zFFsvOw8ydEd/c0q8yNZxWdUtIdM9wc5KAREr0suDTwvxfijzSs8kphtlX4+R0Qb66Odq4qbb0EwSD9aTG94H68G4E/4TiEsmimS/p9eQqf2SZ9g7DJ95Mqbhok+w==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: not a date\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"created-without-date": {
+			"status": 401
+		},
+		"created-with-date": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "hs2019",
+				"headers": [
+					"(request-target)",
+					"(created)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "xmbdSoZPNt4ouyJ3YRJ3dT0ilA0vwK6/DyRFwm7DBjje6oQ7levvNGzunr/zNZPOe8CraRHukJ+lBXuck7UWJ1c2KMh54619h4dRZkM3lls3CTjIL0IHgSu+lf8jMfhXEPbNG6vqpLrn2Ex4pF6iKstm6HLmFrAWWorUygnH5569JJK4+TMfQzJReavfu1yiZemKDczXycGt+oXQqDFATz3cATMkEX8bjlAc85r5TJ4wQM6fP3lwdXmPu0u36pK7/MaLvQ4exqGTdNkU5o4WDRWw2sQdQFfS+rsPk266TTyD8/psY5dTK2Yo+NPlU/sdyxgX+DQzyxckHscuUDx7Tw==",
+				"signingString": "(request-target): post /inbox\n(created): 1798761600\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": true
+		},
+		"created-301s-future": {
+			"status": 401
+		},
+		"expires-301s-ago": {
+			"status": 401
+		},
+		"not-signed-request-target": {
+			"status": 401
+		},
+		"not-signed-host": {
+			"status": 401
+		},
+		"not-signed-digest": {
+			"status": 401
+		},
+		"host-mismatch": {
+			"status": 401
+		},
+		"digest-missing": {
+			"status": 401
+		},
+		"digest-sha512": {
+			"status": 401
+		},
+		"digest-malformed": {
+			"status": 401
+		},
+		"digest-two-values": {
+			"status": 401
+		},
+		"body-tampered": {
+			"status": 401
+		},
+		"body-and-digest-tampered": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=32ERJrR9v/AJdIwRhjrCSvfsvojYAwlCKDLRzfBTXm8="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": false
+		},
+		"url-tampered": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==",
+				"signingString": "(request-target): post /users/fixturebob/inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": false
+		},
+		"signature-broken": {
+			"status": 202,
+			"signature": {
+				"keyId": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "AAAAOgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": true,
+			"signatureVerified": false
+		},
+		"signature-missing": {
+			"status": 401
+		},
+		"key-id-acct": {
+			"status": 202,
+			"signature": {
+				"keyId": "acct:alice@mastodon.example",
+				"algorithm": "rsa-sha256",
+				"headers": [
+					"(request-target)",
+					"host",
+					"date",
+					"digest"
+				],
+				"signature": "Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==",
+				"signingString": "(request-target): post /inbox\nhost: engawa.example\ndate: Fri, 01 Jan 2027 00:00:00 GMT\ndigest: SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+			},
+			"keyIdAccepted": false,
+			"signatureVerified": true
+		},
+		"body-empty": {
+			"status": 400
+		},
+		"body-not-json": {
+			"status": 400
+		},
+		"body-without-type": {
+			"status": 400
+		}
+	},
+	"ld-signature/mastodon": {
+		"create-note-public": {
+			"verified": true,
+			"fetched": []
+		},
+		"create-note-cw": {
+			"verified": true,
+			"fetched": []
+		},
+		"create-note-reply": {
+			"verified": true,
+			"fetched": []
+		},
+		"create-question": {
+			"verified": true,
+			"fetched": []
+		},
+		"update-note": {
+			"verified": true,
+			"fetched": []
+		},
+		"announce": {
+			"verified": true,
+			"fetched": []
+		},
+		"update-person": {
+			"error": "jsonld.InvalidUrl",
+			"fetched": [
+				"https://purl.archive.org/socialweb/webfinger"
+			]
+		},
+		"delete-note": {
+			"verified": true,
+			"fetched": []
+		},
+		"rfc9421-retry": {
+			"verified": true,
+			"fetched": []
+		},
+		"rfc9421-retry#2": {
+			"verified": true,
+			"fetched": []
+		},
+		"delete-person": {
+			"verified": true,
+			"fetched": []
+		}
+	},
+	"html-to-mfm/mastodon": {
+		"create-note-public": "@bob@engawa.example こんにちは <b> & #fixture\n改行\n\nhttps://example.com/path?a=1&b=2",
+		"create-note-cw": "本文",
+		"create-note-followers": "followers only",
+		"create-note-reply": "@bob@engawa.example reply",
+		"create-question": "どちら？",
+		"update-note": "編集後\n本文",
+		"rfc9421-retry": "double knock",
+		"rfc9421-retry#2": "double knock"
+	},
+	"html-to-mfm/misskey": {
+		"create-note-public": "@bob@engawa.example こんにちは <b> & #fixture :fixture:\n改行\n\nhttps://example.com/path?a=1&b=2",
+		"create-note-mfm": "**太字** <i>ぴかぴか</i> `code` <center>中央</center>\n> 引用",
+		"create-note-mfm-more": "*斜体* ~~打ち消し~~ <small>小</small> [リンク](https://example.com/) [静かなリンク](https://example.com/)\n```\nconst a = 1 < 2;\n```\n$[ruby 漢字 かんじ] 2027-01-01T00:00:00.000Z `x^2` **そのまま**[検索語 検索](https://www.google.com/search?q=%E6%A4%9C%E7%B4%A2%E8%AA%9E)",
+		"create-note-cw": "本文",
+		"create-note-followers": "followers only",
+		"create-note-specified": "direct",
+		"create-note-reply": "@bob@engawa.example reply",
+		"create-note-quote": "quote\n\nRE: https://engawa.example/notes/fixturenote",
+		"create-question": "どちら？"
+	},
+	"html-to-mfm/engawa": {
+		"create-note-public": "@bob@peer.example こんにちは <b> & #fixture :fixture:\n改行\n\nhttps://example.com/path?a=1&b=2",
+		"create-note-mfm": "**太字** <i>ぴかぴか</i> `code` <center>中央</center>\n> 引用",
+		"create-note-mfm-more": "*斜体* ~~打ち消し~~ <small>小</small> [リンク](https://example.com/) [静かなリンク](https://example.com/)\n```\nconst a = 1 < 2;\n```\n$[ruby 漢字 かんじ] 2027-01-01T00:00:00.000Z `x^2` **そのまま**\n検索語 検索",
+		"create-note-cw": "本文",
+		"create-note-followers": "followers only",
+		"create-note-specified": "direct",
+		"create-note-reply": "@bob@peer.example reply",
+		"create-note-quote": "quote\n\nRE: https://peer.example/notes/fixturenote",
+		"create-question": "どちら？"
+	},
+	"send/engawa": {
+		"create-note-public": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=XQT3tmTqCCEbqred5JNrua3+aTS5Jcs06XEsOym6cNY=",
+			"verifiedByReceiver": true
+		},
+		"create-note-mfm": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=O3UHqYowNhDLyNXeU1+/A+Bdt7pRymHtaBACnG1GfB0=",
+			"verifiedByReceiver": true
+		},
+		"create-note-mfm-more": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=ipvGkEV2BWPk+565yozBa4GBmeCGm1DSqO5vyCteZ1g=",
+			"verifiedByReceiver": true
+		},
+		"create-note-cw": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=rQI8MWU3Ar9RKNX9MCP96VrxdeV3cQuRHAvlqGWTj24=",
+			"verifiedByReceiver": true
+		},
+		"create-note-followers": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=Ij++GPI+fUkEybIHD4I8y5vW+spU2KpvaEpSroUaIY4=",
+			"verifiedByReceiver": true
+		},
+		"create-note-specified": {
+			"signingString": "(request-target): post /users/fixturebob/inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=XSWJBD/oiT9mbVa19ieEenXp2JGIs9C1wOstbum7ct0=",
+			"verifiedByReceiver": true
+		},
+		"create-note-reply": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=Df6352VW4iTuDf7wTmp972GmpEX8LQbQvGGP852vgH8=",
+			"verifiedByReceiver": true
+		},
+		"create-note-quote": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=tcccJ9r3uo1dj7pgGZdlUSnkIswfzIPjgBQxU9fflj8=",
+			"verifiedByReceiver": true
+		},
+		"create-question": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=eiz1C0Cc9dtmIWRSAda1UZVL8RsPswFaioQWn+8f7Ig=",
+			"verifiedByReceiver": true
+		},
+		"announce": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=FcazmDsvmA8hB+EhBD8XU4QUqesSC+t6Rjq1xMq+4Pg=",
+			"verifiedByReceiver": true
+		},
+		"follow": {
+			"signingString": "(request-target): post /users/fixturebob/inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=234+mSCPA6zNKd16J0BEAKscyO0wm2sClOQTLkoWCqw=",
+			"verifiedByReceiver": true
+		},
+		"undo-follow": {
+			"signingString": "(request-target): post /users/fixturebob/inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=7kUW1mo+gFR0P8Vuuh3drbk+RFOGFQl0Ck9Fh7Jh69k=",
+			"verifiedByReceiver": true
+		},
+		"like-unicode": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=obVrEnOcxgfsj4E/IrSO5aiDOSgzGD1jrJNHIRjqsKc=",
+			"verifiedByReceiver": true
+		},
+		"undo-like": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=paex8vcej9cYJaIfigyDsDl0xo0Nv5EJEAedLjjiNkc=",
+			"verifiedByReceiver": true
+		},
+		"like-custom-emoji": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=jFxBHaXHD0vr97+pgURJPkgy7TS2rBValjwxPVwuDQ0=",
+			"verifiedByReceiver": true
+		},
+		"update-person": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=5BA8fDZG/rQ7jO4ozY/Gyd5A/n+O4NZozYBHMSOX69Q=",
+			"verifiedByReceiver": true
+		},
+		"signed-get": {
+			"signingString": "(request-target): get /notes/fixturenote\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\naccept: application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\"",
+			"verifiedByReceiver": false
+		},
+		"delete-note": {
+			"signingString": "(request-target): post /inbox\ndate: Fri, 01 Jan 2027 00:00:00 GMT\nhost: peer.example\ndigest: SHA-256=rj1xFwZk/xm49THCOJk/ro1QgHlziV1yDlVqmOoFkbQ=",
+			"verifiedByReceiver": true
+		}
+	}
+}

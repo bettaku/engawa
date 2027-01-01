@@ -1,0 +1,116 @@
+# Mastodon・Misskey の公式イメージと、手元でビルドした Engawa のイメージで、署名つきの要求を生成する環境。
+# ネットワークは internal なので、外のサーバーには届かない。使い方は ./run.sh。
+name: engawa-federation-fixtures
+
+x-common: &common
+  networks: [isolated]
+
+services:
+  db:
+    <<: *common
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 1s
+      retries: 60
+
+  redis:
+    <<: *common
+    image: redis:7-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 1s
+      retries: 60
+
+  capture:
+    image: &misskey misskey/misskey:2026.12.1@sha256:298bf930aa2dda37a44f940adb991c605f13cfb3fc0dcd57933ad2182dd94409  # nodeだけを使う
+    entrypoint: [node, /capture.mjs]
+    command: []
+    environment:
+      CAPTURE_OUT: /out/captured.ndjson
+    volumes:
+      - ./capture.mjs:/capture.mjs:ro
+      - ./.work/keys:/keys:ro
+      - ./.work/tls:/tls:ro
+      - ./.work/out:/out
+    networks:
+      isolated:
+        aliases: [engawa.example, peer.example]
+    healthcheck:
+      test: [CMD, node, -e, "require('net').connect(443, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 1s
+      retries: 60
+
+  mastodon:
+    <<: *common
+    image: ghcr.io/mastodon/mastodon:v5.0.4@sha256:43636fa58e4a441c44ad99aa2366de73f970b01517c69f1a32f8664d9067b526
+    profiles: [generate]
+    depends_on: &deps
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      capture: { condition: service_healthy }
+    env_file: .work/mastodon.env
+    environment:
+      LOCAL_DOMAIN: mastodon.example
+      DB_HOST: db
+      DB_USER: postgres
+      DB_NAME: mastodon
+      REDIS_HOST: redis
+      ALLOWED_PRIVATE_ADDRESSES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      SSL_CERT_FILE: /tls/cert.pem
+      RAILS_LOG_LEVEL: warn
+    volumes:
+      - ./mastodon.rb:/generate/mastodon.rb:ro
+      - ./.work/keys:/keys:ro
+      - ./.work/tls:/tls:ro
+      - ./.work/out:/out
+    command: [bash, -c, "bundle exec rails db:create db:schema:load && bundle exec rails runner /generate/mastodon.rb"]
+
+  misskey:
+    <<: *common
+    image: *misskey
+    profiles: [generate]
+    depends_on: *deps
+    user: root
+    environment:
+      NODE_EXTRA_CA_CERTS: /tls/cert.pem
+      SOFTWARE: misskey
+      RECEIVER: https://engawa.example
+      ENTRY: ./built/entry.js
+    volumes:
+      - ./misskey.mjs:/misskey/packages/backend/fixture-driver.mjs:ro
+      - ./misskey-clock.mjs:/generate/clock.mjs:ro
+      - ./.work/misskey.yml:/misskey/.config/default.yml:ro
+      - ./.work/keys:/keys:ro
+      - ./.work/tls:/tls:ro
+      - ./.work/out:/out
+    entrypoint: [node, /misskey/packages/backend/fixture-driver.mjs]
+    command: []
+
+  engawa:
+    <<: *common
+    image: ${ENGAWA_IMAGE:-engawa-baseline:local}  # packages/backend/test-baseline でビルドしたもの
+    profiles: [generate]
+    depends_on: *deps
+    user: root
+    environment:
+      NODE_EXTRA_CA_CERTS: /tls/cert.pem
+      SOFTWARE: engawa
+      RECEIVER: https://peer.example
+      ENTRY: ./built/boot/entry.js
+    volumes:
+      - ./misskey.mjs:/cherrypick/packages/backend/fixture-driver.mjs:ro
+      - ./misskey-clock.mjs:/generate/clock.mjs:ro
+      - ./.work/misskey.yml:/cherrypick/.config/default.yml:ro
+      - ./.work/keys:/keys:ro
+      - ./.work/tls:/tls:ro
+      - ./.work/out:/out
+    entrypoint: [node, /cherrypick/packages/backend/fixture-driver.mjs]
+    command: []
+
+networks:
+  isolated:
+    internal: true

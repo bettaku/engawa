@@ -1,0 +1,105 @@
+{
+	"@context": [
+		"https://www.w3.org/ns/activitystreams",
+		"https://w3id.org/security/v1",
+		"https://purl.archive.org/socialweb/webfinger",
+		{
+			"manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+			"toot": "http://joinmastodon.org/ns#",
+			"featured": {
+				"@id": "toot:featured",
+				"@type": "@id"
+			},
+			"featuredTags": {
+				"@id": "toot:featuredTags",
+				"@type": "@id"
+			},
+			"alsoKnownAs": {
+				"@id": "as:alsoKnownAs",
+				"@type": "@id"
+			},
+			"movedTo": {
+				"@id": "as:movedTo",
+				"@type": "@id"
+			},
+			"schema": "http://schema.org#",
+			"PropertyValue": "schema:PropertyValue",
+			"value": "schema:value",
+			"discoverable": "toot:discoverable",
+			"suspended": "toot:suspended",
+			"memorial": "toot:memorial",
+			"indexable": "toot:indexable",
+			"attributionDomains": {
+				"@id": "toot:attributionDomains",
+				"@container": "@set"
+			},
+			"showFeatured": "toot:showFeatured",
+			"showMedia": "toot:showMedia",
+			"showRepliesInMedia": "toot:showRepliesInMedia",
+			"gts": "https://gotosocial.org/ns#",
+			"interactionPolicy": {
+				"@id": "gts:interactionPolicy",
+				"@type": "@id"
+			},
+			"canFeature": {
+				"@id": "https://w3id.org/fep/7aa9#canFeature",
+				"@type": "@id"
+			},
+			"canQuote": {
+				"@id": "gts:canQuote",
+				"@type": "@id"
+			},
+			"automaticApproval": {
+				"@id": "gts:automaticApproval",
+				"@type": "@id"
+			},
+			"manualApproval": {
+				"@id": "gts:manualApproval",
+				"@type": "@id"
+			},
+			"featuredCollections": {
+				"@id": "https://w3id.org/fep/7aa9#featuredCollections",
+				"@type": "@id"
+			}
+		}
+	],
+	"id": "https://mastodon.example/ap/users/110000000000000001",
+	"webfinger": "alice@mastodon.example",
+	"type": "Person",
+	"following": "https://mastodon.example/ap/users/110000000000000001/following",
+	"followers": "https://mastodon.example/ap/users/110000000000000001/followers",
+	"inbox": "https://mastodon.example/ap/users/110000000000000001/inbox",
+	"outbox": "https://mastodon.example/ap/users/110000000000000001/outbox",
+	"featured": "https://mastodon.example/ap/users/110000000000000001/collections/featured",
+	"featuredTags": "https://mastodon.example/ap/users/110000000000000001/collections/tags",
+	"preferredUsername": "alice",
+	"name": "Alice",
+	"summary": "<p>fixture user</p>",
+	"url": "https://mastodon.example/@alice",
+	"manuallyApprovesFollowers": false,
+	"discoverable": false,
+	"indexable": false,
+	"published": "2027-01-01T00:00:00Z",
+	"memorial": false,
+	"showFeatured": true,
+	"showMedia": true,
+	"showRepliesInMedia": true,
+	"interactionPolicy": {
+		"canFeature": {
+			"automaticApproval": [
+				"https://mastodon.example/ap/users/110000000000000001"
+			]
+		}
+	},
+	"featuredCollections": "https://mastodon.example/ap/users/110000000000000001/featured_collections",
+	"publicKey": {
+		"id": "https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef",
+		"owner": "https://mastodon.example/ap/users/110000000000000001",
+		"publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzfmk16Y6WmhyCVYqG634\n6h9rFBYDVHH1KE+O/TCnuDYgOjsltE6xOoiZ4YYL/1c7u7fB+uvHSjjzHHglybNa\nFIf4KN/nn2pQhPILwMqM8T+HAfaKwSMhEVOMwAsfRJNj6cDtogyKxsCydSpQ1/ZK\n5oyFN+4PMr1bVs+FFaktroUw7medAVh5tSHxJqC7V9pkgSrE3Ozt+W7gbQgiikvM\nm4d/sh0NKcpKrK17TNW9KFi0LrtJW08tdy2v2ujqF0nQYCwN2XRVhN43a2TMDKf7\nycACbJCJiUD0R6CVmW6OQTszB2AqF1ERfbY1UOygQkgGK1hwDJoYBqklaitH+GMy\n6QIDAQAB\n-----END PUBLIC KEY-----\n"
+	},
+	"tag": [],
+	"attachment": [],
+	"endpoints": {
+		"sharedInbox": "https://mastodon.example/inbox"
+	}
+}

@@ -1,0 +1,950 @@
+{
+	"source": {
+		"software": null,
+		"note": "generate/synthetic.mjs が組み立てた、境界・不正な要求"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"key": "mastodon",
+	"requests": [
+		{
+			"id": "valid",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "valid-authorization-header",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"authorization",
+					"Signature keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "valid-digest-lowercase-name",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"sha-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"muQ6t8LLglFx83GiCed6BcHe+UDNmjvTv0t1/72IBWbivartgJYRlCUJ8/j8BMnUOu4/upZrkEsOKriwNJ1xcEral/VjuJ7m90nNzQLo4aYUyNnE6vh/+MCkVjNJENBLIorvAIm7DnY9O5vnr6UJPGrtgiUm9U4zHv2p3s9hc6O4co/CHr0wmOyx7WYKdy56ykIE5kaGS8DlcO/G0GhR74h7wcH5H3B1jH1ktYCw5raGi1IKH1h4UZVixkbjJBXNv3nAbP0IpVX/8ExlsPxdLRNdoaFEsjMqkmb/BShKCv9TbBZ4cNgZgyoceGqp9azdQfsIDUiSSNTFEVb1ZSgi4g==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "algorithm-hs2019",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"hs2019\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "algorithm-hs2019-sha512",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"hs2019\",headers=\"(request-target) host date digest\",signature=\"Zm2DRfo9EasMGCBuPberF0vk1MOySUYtnVpqEK4M775El3hpPbN29O+bAw5gbVflJzeIlaBDKUaW+A99aCGR0SZ2UWu+zYPmO+mHlCPQxl4pdvK5e4QyZJpwg9cujjqNvU8t4VyHa4ajrhwlm0WOR6+TX3EseDjMn/F5bzz8Ce1wfwz6W18np2AZAcGNViRyNN+k8LWj7ZVCF6le+/uM7IZjFp6C/EFE3BQ5/bA2mlglNErXdMSUvnsc9ljk54IbWParxFTXpl2JDOGVJPXWGCOKtGjapiPyw2Fqvh7xbeIeZyC8O74eY1BMlggcYjB8/sjuk1fPaZOHL+c6SWhPtw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "algorithm-rsa-sha512",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha512\",headers=\"(request-target) host date digest\",signature=\"Zm2DRfo9EasMGCBuPberF0vk1MOySUYtnVpqEK4M775El3hpPbN29O+bAw5gbVflJzeIlaBDKUaW+A99aCGR0SZ2UWu+zYPmO+mHlCPQxl4pdvK5e4QyZJpwg9cujjqNvU8t4VyHa4ajrhwlm0WOR6+TX3EseDjMn/F5bzz8Ce1wfwz6W18np2AZAcGNViRyNN+k8LWj7ZVCF6le+/uM7IZjFp6C/EFE3BQ5/bA2mlglNErXdMSUvnsc9ljk54IbWParxFTXpl2JDOGVJPXWGCOKtGjapiPyw2Fqvh7xbeIeZyC8O74eY1BMlggcYjB8/sjuk1fPaZOHL+c6SWhPtw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "algorithm-missing",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "algorithm-unknown",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-md5\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "date-300s-old",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Thu, 31 Dec 2026 23:55:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"r4/thRAjv63oS4BRU6fRGzc6FlfBzUtdt6Y+cvdFvyv6sPZQkPPQ+UCb0H2gypNEzmipHX9CE8Di5Z6aUf4jKdxQfNcJp5PufbUz0TtPzWexRRDRIGohymfdcGJ/iY2vLBMnYg+zUOjz8K9KJ/ctUvuq3uba+M0Gk/EkxqAefZX6EL4bMN4ZsJ0Iu6Q0RyiZlp3MkQ4B8Nd98/zByiuCr/UDnoc0c1ahLcEpzvoAntc3pLGiQHofMObfuPCSi53HJ5CERvsec0ICc8xKp0KDF/FIypoJA5msaVQDzjLROttrNUAGe9WHtaTtghtJDIN5YclLBo2EBNODrDZQDWijYw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "date-301s-old",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Thu, 31 Dec 2026 23:54:59 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"SuMcU6W2jfimzge5kXRo3Y/0Yz1Ie0u2g4al0PnTvFKqZsBDOK05ZbjUiSY0qP7Dx63hA9aC4iWUe180s1Km0UPq0vHvapJuCHO7UFTQzOFSrdY1uX/naD7kN1O+6Df1f0ybYkmiiV6gTFJewmQP7d+/j6A5sh4P+ZpcpL1qfOmVRdy8+6BC1k/tolPiq1Q4/7/vPogsci1bi8j+Iq/QKATV8YvskC7R6s2tiM3JERyx0SER7JHqN4Xg7rjR64RlvnkJMOZSbYp1h8qpnLKlL1C/L/WOr8Za2FZ8li/4wf1K0XNizXmNHWX1FRdbBGUNbDHXN6Ds58P/9kA9HRw5nw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "date-300s-future",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:05:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"A/643CYEWNoSMTllmwcNT9sJqC5P6/OylTZnGbOsulFWNV37jdEu5sHvnqhLHCQS2lysRoBpBXi48wuNdWdUeuQbo6UvdzP8+ife+7GdULRwn7Q2Ihs9hNr/4O+mZvPeQ8rIx/tXiO6f3mEHAMGXvERD7PBmVinidiHL14vwRG9f9SjjW8XbYD9cABJjetCIlLq+prT/dHuV07OZ/sqMsUxzoT3UzYtbRhMzHqHitORP/buD0lAbNrRYVfe1r5NdkJouUUKuFtHCzM3dUEM4dHbR6Nsllj8GgueNiDktarm/jCupuodSdlkTFsoK1qUXbLEa+7tUjxI7REUZpmIXpg==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "date-301s-future",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:05:01 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"Tflc5lNeOvmZUu2LnyjmWwrTCyghbXNknunXyjjVRDH672n17GH7qtv9i2DUs/peIScEJfQRJFZlIoLfXJ9Vne99xed0ijtNlA+syzKDVakHP8AUy1N8q7Cjcs5TMjo03q2iOT5TndounJmfN9h9nE1P3+IudJfUxCRh6o1Sg8fO/ka/JFjdGa7a6ntV2yBvUkvTthMSXgCdEmABSIM1zfMloFuBLK2u7DDiKKFkFZRGRlykNudWQdu7/yW9Q0qPqJ2cRyaEfA7FdLGeZCEXd1gbOvfyuxBswvIb6s3HfaCyNXV6ybqSae8Q52HBUX5hUn7DJkMyDhJWary9l3yRkA==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "date-invalid",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"not a date"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"xrZzn2QXvCwbemuCHdvw3ldFa1ugQWIotWBh331Xley+sxIa8PgAM5ReecRH4fF9JaB6fPXWa3QU+0pGO0WqwnA2RkTsGB2+b/vEvhBhhh+2aOTmYAxjAbG8bLROt9xRwW3w+YRpmX7lwKj8fRgOI9HgYDmEOgbD71KUCvuK57Qqixz+oRv6V1hfqOh6Ajn9b/enEnl6DSLcu8Kb5LiD36SR1zFFsvOw8ydEd/c0q8yNZxWdUtIdM9wc5KAREr0suDTwvxfijzSs8kphtlX4+R0Qb66Odq4qbb0EwSD9aTG94H68G4E/4TiEsmimS/p9eQqf2SZ9g7DJ95Mqbhok+w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "created-without-date",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"hs2019\",created=1798761600,headers=\"(request-target) (created) host digest\",signature=\"oHLGbIGw9nopZiSfeA5kIupHF97VQOuDIUvNrRhTvrdxX6FXoIK4rk0gfpoBlYTWjJzpIERo0aEGfy/sJvgtgH0HbdjBT9sgwh5HFg6cue4G36PKr16DtiZIZxFv50DYN2zaJRBnlYwdBQxUHtaiX/JeavtHvPZ/iqe2vU54RFVu5SMtWaE4t8YV9eA/qaUtXfaui+07aQ83VbNLtmhJ/zQD4JrB39uIgcTcvBagkpHeSbT2bIS2jQ1a0DQ8AT/Hw3FD5HkrfdnbDjtTb3Y36WhviXdf0i/bd4mRd+U3NcLFxrt7nwBmJiwofhWCSXbx4KniggaTgCoKMyhzOhwSWQ==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "created-with-date",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"hs2019\",created=1798761600,headers=\"(request-target) (created) host date digest\",signature=\"xmbdSoZPNt4ouyJ3YRJ3dT0ilA0vwK6/DyRFwm7DBjje6oQ7levvNGzunr/zNZPOe8CraRHukJ+lBXuck7UWJ1c2KMh54619h4dRZkM3lls3CTjIL0IHgSu+lf8jMfhXEPbNG6vqpLrn2Ex4pF6iKstm6HLmFrAWWorUygnH5569JJK4+TMfQzJReavfu1yiZemKDczXycGt+oXQqDFATz3cATMkEX8bjlAc85r5TJ4wQM6fP3lwdXmPu0u36pK7/MaLvQ4exqGTdNkU5o4WDRWw2sQdQFfS+rsPk266TTyD8/psY5dTK2Yo+NPlU/sdyxgX+DQzyxckHscuUDx7Tw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "created-301s-future",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"hs2019\",created=1798761901,headers=\"(request-target) (created) host date digest\",signature=\"BAhm2QNHDGzxhoN46eSQG0JhaFWOXBs9Pi56OADMHJLgGQZJTrWy2zL1DcaGG5Pl7o59hrM8ydeicJNk70cRPqOKCURdvvzezvzi696BBxL6C4Q/EvaG2XQATtBZTPscyGZrwZyJJJhrYEalGhYAOJugkPJL+ftSF7vJPFn+jCrUDQtb1HFg7AQnVRKgx4moAktV84cQprHXndVnbZH6fUuTtCIs32rl4M2kY+dnrCjFTVrAEBEaAnO7xRirVgrjVb/86lg0Jud/A45pFydeKeT6tD7TOnUvJYq7gmMIN1m9qz47M0Xh3I9qlz9Dvly9R1dLLg8cRLyiI9XdTCo3qw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "expires-301s-ago",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"hs2019\",expires=1798761299,headers=\"(request-target) (expires) host date digest\",signature=\"wZ1uO/SE/3Y0FBe2uL/TvTXIwyawKjdynWMs5oLh+pZhw4VAu/M+jodeI7+j+ICeZgMhI+LRNE+EdjbryQqe2oGtc71X+ajfNuED8Y7c0OOcTaXntUSh2KNJs9QihgedQCW8hc4kWDDH+ZGqEKYRfVTo+QW5OQcAf7wQC060C4rPHX56M90rIjNq/j86RxrPflSub3F/kV+gCRrdEHqSVaEq6QDuCuJE611QevFNWUF3Wj9k6iMso3DwPELdsHN4aLj018WWOuRygQMjfk5XcNZNZWBwWhqkIQFEV1IsFJcJzHEsdis5JEZGvfxKW8yLn9sGB2x6jpaQpCpcGwMdiw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "not-signed-request-target",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"host date digest\",signature=\"fqVGtUzTAmykWzHAZ4yTuAR9Jqy8HlaOAVI/8zYeh+Uc+3axzqKpR/OdI1k3OhrBL6+p72o/6tudLHbBi3jSk052KuoyMHA9/3S/mpmIymCNk6DIui4eylBqbuV6hRyVyOcnQdJmd2+JgxBFB2POpTomgHq3RKKAxzjb9cRlyAR2mXryXDiEu6xpbQqMKBTrMjo1+Zfui+D/AhnpaJZaUeqn/uvvcY9S9sVySWqCVXV9s2Scw0hNRLGA05ckpB/2uzXHJH8Pfy7I+M+z326lGox6/rUcpSsujF6sJa6Ma47D7VdtwHn4J5QJ0trI33RbiyomKKwb9ivJ0F6p7T/e5w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "not-signed-host",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) date digest\",signature=\"ExuJVJNX9/0PaUkdP5jIA4NTnf5ThsByFGat/nF1ywKS1rWUlLnyp2xBA5zY1oQYc3uubfkGwocbjKmBS6IV+x2pxI1LDJnlSCAbXiMPqq2zTGx6LH5CqmEO4WXjHc4MVv4j2tjCQDZOwXKJp0Vt6RKRyp9vrIsALHiJ+Rz7oTzaMrTDwEhlrZi9z/X8gFDv9LrF0K00GTAPF4AlrEX2dcIbswwJuBhEECRAWRrmvHzoQuGoxeU71gOfgrEd7j8raxKZw6ys9UY4x8Fs2aCqGo2SinZayomfHg1YbKgfgA5UfJpcnfkYmPZ4PH0N0nUnJUw1JbA4IegQirvSPShWBg==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "not-signed-digest",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date\",signature=\"C3Uny8pwPFkxcxiOrdm6nRftcSc98uHweXAr8vObY2ZAz8FiZ0PQbAApAiss8QAm4vDHyKmFAoP1keRI+iJzrRsHrxWb6lOIoi31rgZdHxr+jO2b8RL/KQyGuj6d0p5kPCSC3qOcWmlPzSlxfOfDqVHXa7V+yaoOwr1ULrS2Z0XnZsnQUA4XM6Zv5kr58ErCeDxsTt/9/lDwzauO264ZQfiifenA2U4nvXcMX9c2NIcwfcjBEp0OHWqF1+cw39IpIE7zdEecSVN5B5kBOQSL6Nj728Hi8iQtMiCqvpJlEHtNz93Ok5m+4lbv2Gt2olhS4gXuRm6oS2jdl06zvCw5Hg==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "host-mismatch",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"other.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"h6vhdB0m2UZDxQqW8jpzOeZ4pAVSUnaXcOa71NdNBWseljxdrU+9QBBS2Yi6IFDhwI+sSZ6pi9jUT5aPvpp0LA7fwvVfFgIZgfc+gWV2ygy6zxH3H2qOET71twwSvhznF3e9wgfNqYGAgTMvFqXmQoSdV6imLK7K1AQRjIJ5GW/nFXCamoeVB/fIZjQsnsI12tiy9cBRb8JoABWk+QVXjyMCg6Z8iHYarWMtzpD834uB9s6Raj4ooierhTkvN/89S0+YzqvGZUhP/+8775IdHNsbdSqlBXACJSRFVrfG8KfWKAfVOTmJOB4p4sYZEnypSZTz81yP00KYZGebFlg97A==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "digest-missing",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date\",signature=\"C3Uny8pwPFkxcxiOrdm6nRftcSc98uHweXAr8vObY2ZAz8FiZ0PQbAApAiss8QAm4vDHyKmFAoP1keRI+iJzrRsHrxWb6lOIoi31rgZdHxr+jO2b8RL/KQyGuj6d0p5kPCSC3qOcWmlPzSlxfOfDqVHXa7V+yaoOwr1ULrS2Z0XnZsnQUA4XM6Zv5kr58ErCeDxsTt/9/lDwzauO264ZQfiifenA2U4nvXcMX9c2NIcwfcjBEp0OHWqF1+cw39IpIE7zdEecSVN5B5kBOQSL6Nj728Hi8iQtMiCqvpJlEHtNz93Ok5m+4lbv2Gt2olhS4gXuRm6oS2jdl06zvCw5Hg==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "digest-sha512",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-512=KJ1QXs7/Cg46UR7s4VRSbU1rMIc5UVGuPaI6Vp6JKL6hzNeKQ4IcdMpJJq6/dXOpYtDhNt3BRuflvKm6x2VeEQ=="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"DeivLk9fgui+VAte2uwM0hfCJ/R3FFRovHG4X0hayvOj+f0TYLFKy9dX9UFbTklKxeiA9ORpZCFhL2mBHjeXC8JpQ9iqmuv3uFk7HJ0gS8R6VIzBRW1UqN8jlshcDD+2fBl5AiYoFLxGVNgC2aYeZKlSmgmeAj1rNhq+elelvD1dRNGB43Zbuq/KT3GrDqdTTyLBN/lAfeemd6Jkl9S1y3G/iXNhU7RESaBk6K7Trx/LZggxcH7O2cquf9WT8XKbIxssuJTDS10q9C+NVXMgCvtfp9lG7NvdoH5oB3MI91naK9wGQ/yvMqnNG+8uljEirLTq3AebPhbh5vFy1I1AXw==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "digest-malformed",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"sha256"
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"yn+WJ9jt7AoJTkAKi2xYOI8p3C68Udp2t0zGwhEEKn61GQFQE9pXJSj7FLwz6Fdl44mDusXIWNCmZL4OGmdy5IFWLScU48eo0P5gvfAIPp+F6MccS3oNVXW7OOY737CW8jET14l8XGNR6n0KnIrOdSxfqevkaVhdiPTNmcCrPzfkSCYnHGr7j3oPNpo5h2PsgvogavhuDvLo23GJyLeYAm7bFjCbNtAfi7SUZrSLBtT1eVTfylvSFR7ywf5nnba7vdI07K1n66dCgOHoWmh2AvdROo3s5rWx4RXswUUEhDtfrswIfj7txeNr4YWuXEV1E6MSDJpHsI8ogrg4xlPoQg==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "digest-two-values",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA=,SHA-512=KJ1QXs7/Cg46UR7s4VRSbU1rMIc5UVGuPaI6Vp6JKL6hzNeKQ4IcdMpJJq6/dXOpYtDhNt3BRuflvKm6x2VeEQ=="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"KI668aacY7d29/NFwlcBIFOAY5DgEVcgVTb+UHWjZgPBf8OngOspKFwvhlsaqJw3uXgvGA7HtGr4R6pgEom0I8RmBCyc/ADiYMrBpTXC6cJ53DSaYjI9ZXk5WuRVvgK/VssU/km7YsKfOxBnVB32PtlbUEarXVJKLmwIX3S4YNMjQK41VfW+6zGRCMH0NmXHFbbYMZy4beZjfl/eqj2UyUzq0oNYozk96UHLfoKs6YF40dRlVkVmRMxCq2xCBq/KF31NaNOWB2c+Me+r5wQhlODI3JGX88d7qIwrjs5qr2O6GGgK25Ij/QOq0YvqwJzw/NJr8aGj8fEs+F+Hq8yNkA==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "body-tampered",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Block\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "body-and-digest-tampered",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=32ERJrR9v/AJdIwRhjrCSvfsvojYAwlCKDLRzfBTXm8="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Block\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "url-tampered",
+			"method": "POST",
+			"url": "/users/fixturebob/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "signature-broken",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"AAAAOgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "signature-missing",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "key-id-acct",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=81Ur37BS3akCigPKucdXVj8ruiF/ZTA0RKoo5K5FOhA="
+				],
+				[
+					"signature",
+					"keyId=\"acct:alice@mastodon.example\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"Ez49OgJrlgmmoCm7Gd1ne+Nboc8seYVa/CxJaHwUSRCL/tEMGSMn4Lh6759yR3NByiCuy2G7xmCALlGVg73eUaoeqMDF9em7L1PKRpv4FaOeZi3HZ8VfyBxj0GWXxs5QiUcAAEvthHabXRo1ijV7+xyayDd6/+i1KnvUOTQq477ov5zy+svNAE7gU3gGiWJbLpdYyZryiAVVyipHIjwepdDxCexq42MNX96tXlQAggVVfSUq3wwTNunPN5B36dSAN6UjOeVfecM2dA2xKBF5mqU6+LlJwEPfLqrz9lR+xfC53Iz5C49c46+iG/dvozw/Gdu/U0AHguDYuHil+hIJ9w==\""
+				]
+			],
+			"body": "{\"@context\":\"https://www.w3.org/ns/activitystreams\",\"id\":\"https://mastodon.example/0430cd1a-a5d7-4d5c-a424-8f5bc437e3b4\",\"type\":\"Follow\",\"actor\":\"https://mastodon.example/ap/users/110000000000000001\",\"object\":\"https://engawa.example/users/fixturebob\"}"
+		},
+		{
+			"id": "body-empty",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"LxLnEm0l5ZUVteQInDarNNNBldYw74JIq6DnKkMLh40+nDTEpBW80ROz18qg01EYParYvfiHERxXXMsjiz48BaIpjqwYyN8QlaxOtzjS8t8fPN0mnEu2AwlP9rvHO00tERFUPOeUw+xxzp4zL/EQJnG++31hPGfDCgIRzzsCE2tTPztJC75KtSoBlop0kZjRA2tIeuInZeFwPWpsbyJHoZ56vEJ2e5fkWiI/8FwYliWUxj27wNhKIhTTvwH2p2i43DTLWbKKNaCmH3dxeAKExvYLeNJiLR1SCB7m6x9TBFzELArmtdaz1JgAJMeK/LK/j3f1VgOTCu3W4m+epPVe4w==\""
+				]
+			],
+			"body": ""
+		},
+		{
+			"id": "body-not-json",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=fM+h+/OUDm8MA3XYfA+SNaUFFOFMtCe9+vUHeYeybM8="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"cZwcSGh9n2vczTWRyVKnRem1QHfHcivJuBWeSone3WZW6OEWblW0aj3WXWwlBMRqBfn7VPzpTTQOUHVndW3jSAiwrjTrjMHN+bwcUJ4W7JzVkoeJSJBPfse3zIG1bm2oHQfdOwAm8ZamvfVmtAvDpR2vDt7OV2+tWpwro2WxAuYgQjb/o2s0nKIwItLUZbr00ewGP5CNdNg0jdBOqO9gB3Th/sqVP1yResixihgqR1svQ4VIRjdyFKuo9M5eEXbbyaZS0+RM/Ibt7jfcgyScc/BSLGGImmEiy6CkimTMLvxWDnBfU+tbgDojlDV1OKHpJwImj4DxukQG4Y9q27QCJw==\""
+				]
+			],
+			"body": "not json"
+		},
+		{
+			"id": "body-without-type",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"host",
+					"engawa.example"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"digest",
+					"SHA-256=nFNSTz6LN6YNPRzm1AfCS+D6KGRpKIhmGyObhWo6hi4="
+				],
+				[
+					"signature",
+					"keyId=\"https://mastodon.example/ap/users/110000000000000001#rsa-0123456789abcdef\",algorithm=\"rsa-sha256\",headers=\"(request-target) host date digest\",signature=\"JpcapbFA7LNDs8Kodw53Sn/rfdyVmdCRFyMznFJuaAqI2TCSbTDghg26XE1wVbN2I2W1EaMelb76XIJs62aXW4DKALmOVSQSCi7KsLuRv9wQ1/rUiXbOF1ceNcDKzdq54BA448jpYa1EyArEVrfLdFKU/aQIfcZ7QHWUrGElnGMDjQSZIMHITdnj+ELDX1mgk8pbrht48Fd0XF0ZRJ3DNwutmcQPamV9VsZr9Qh6NwqTNyJnTZxLxQlTmrQFrhl+K8dzPhl/2Ydlp7BAJI4P4BA6QbjZUFv/oWByMMhNmG4rc6fFbGz+Upx9oaRMvVPsuQz7Zg9rntmA4/0SauuVNQ==\""
+				]
+			],
+			"body": "{\"id\":\"https://mastodon.example/x\"}"
+		}
+	]
+}
