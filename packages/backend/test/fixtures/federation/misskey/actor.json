@@ -1,0 +1,80 @@
+{
+	"@context": [
+		"https://www.w3.org/ns/activitystreams",
+		"https://w3id.org/security/v1",
+		{
+			"Key": "sec:Key",
+			"manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+			"sensitive": "as:sensitive",
+			"Hashtag": "as:Hashtag",
+			"quoteUrl": "as:quoteUrl",
+			"toot": "http://joinmastodon.org/ns#",
+			"Emoji": "toot:Emoji",
+			"featured": "toot:featured",
+			"discoverable": "toot:discoverable",
+			"schema": "http://schema.org#",
+			"PropertyValue": "schema:PropertyValue",
+			"value": "schema:value",
+			"misskey": "https://misskey-hub.net/ns#",
+			"_misskey_content": "misskey:_misskey_content",
+			"_misskey_quote": "misskey:_misskey_quote",
+			"_misskey_reaction": "misskey:_misskey_reaction",
+			"_misskey_votes": "misskey:_misskey_votes",
+			"_misskey_summary": "misskey:_misskey_summary",
+			"_misskey_followedMessage": "misskey:_misskey_followedMessage",
+			"_misskey_requireSigninToViewContents": "misskey:_misskey_requireSigninToViewContents",
+			"_misskey_makeNotesFollowersOnlyBefore": "misskey:_misskey_makeNotesFollowersOnlyBefore",
+			"_misskey_makeNotesHiddenBefore": "misskey:_misskey_makeNotesHiddenBefore",
+			"_misskey_license": "misskey:_misskey_license",
+			"freeText": {
+				"@id": "misskey:freeText",
+				"@type": "schema:text"
+			},
+			"isCat": "misskey:isCat",
+			"vcard": "http://www.w3.org/2006/vcard/ns#"
+		}
+	],
+	"type": "Person",
+	"id": "https://misskey.example/users/avfsiyo0bl1n0001",
+	"inbox": "https://misskey.example/users/avfsiyo0bl1n0001/inbox",
+	"outbox": "https://misskey.example/users/avfsiyo0bl1n0001/outbox",
+	"followers": "https://misskey.example/users/avfsiyo0bl1n0001/followers",
+	"following": "https://misskey.example/users/avfsiyo0bl1n0001/following",
+	"featured": "https://misskey.example/users/avfsiyo0bl1n0001/collections/featured",
+	"sharedInbox": "https://misskey.example/inbox",
+	"endpoints": {
+		"sharedInbox": "https://misskey.example/inbox"
+	},
+	"url": "https://misskey.example/@alice",
+	"preferredUsername": "alice",
+	"name": "Alice (更新)",
+	"summary": "自己紹介 <b>MFM</b> <a href=\"https://misskey.example/tags/fixture\" rel=\"tag\">#fixture</a>",
+	"_misskey_summary": "自己紹介 **MFM** #fixture",
+	"_misskey_followedMessage": null,
+	"_misskey_requireSigninToViewContents": false,
+	"_misskey_makeNotesFollowersOnlyBefore": null,
+	"_misskey_makeNotesHiddenBefore": null,
+	"icon": {
+		"type": "Image",
+		"url": "https://misskey.example/identicon/alice@misskey.example",
+		"sensitive": false,
+		"name": null
+	},
+	"image": null,
+	"tag": [
+		{
+			"type": "Hashtag",
+			"href": "https://misskey.example/tags/fixture",
+			"name": "#fixture"
+		}
+	],
+	"manuallyApprovesFollowers": false,
+	"discoverable": true,
+	"publicKey": {
+		"id": "https://misskey.example/users/avfsiyo0bl1n0001#main-key",
+		"type": "Key",
+		"owner": "https://misskey.example/users/avfsiyo0bl1n0001",
+		"publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6vF5WYM+8NPY/rRw/K6p\nAB5A1WieWxghBrYyLyVekEwx+sd6Q2qjU4dBatwRSwqygdkn9NzqNaYrJJBkKhPN\nf1gFS4rQksntPAuJDM5PecOF5usPQj5LA99ftiZJhtZdCGDcSI7w0DarYp9lUXzr\nRxXokkZ5u8ihOx5zaJ5LoN5gk7COonVVReCDmbANH+YhfHr6F5JGptb2C0lnH/rG\nYdRpMoTPhcF2mumeMsobbwYF+JVM7afslgKzEgZFQR/PrcVeuCYtPsFioY9Kkc28\nYmIDQKjXs7mr9ruNxtalImPQDHZ9GacDRqwaI7y682a1uT6Hkt3FOajr7aDWzMz+\nSQIDAQAB\n-----END PUBLIC KEY-----\n"
+	},
+	"isCat": true
+}

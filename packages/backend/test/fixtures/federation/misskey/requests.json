@@ -1,0 +1,931 @@
+{
+	"source": {
+		"software": "Misskey",
+		"version": "2026.12.1",
+		"image": "misskey/misskey:2026.12.1@sha256:298bf930aa2dda37a44f940adb991c605f13cfb3fc0dcd57933ad2182dd94409",
+		"receiver": "engawa.example"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"key": "misskey",
+	"requests": [
+		{
+			"id": "create-note-public",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"2256"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=SZqU0qidLt46Nm2wIcbqke2FGTD5/A2NItX97MMI6js="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"mmAUFz8D9VuVI5PyS5TVENPikMGi9z8r0MH0F0uZIGcfh6Jo9aoBt6FCJkT3woo1UZWYr9W5yuQjc4lOMN12ZU92STe1/3VVcOceuWXEbw6qx3rHwUXkJKZ5MWi9/qHKrRS/1Cdoqx5lOl/3Z4boTrOWrI546lfTbzorAulK8iOyXXpBOrHSS2LEAY2C4nRqEo49xNqlAEmNa47DgKqD2APa6sbiRfDcQjkDFFM51CWSbLQ106gwvkfsMvs1nOCBbB0II57kOYkx/QQ2TkoS2/yGJV+2AF2BwYWmHPYavFqKgm0MK7o0nxF+p5yaa4qLHqT8VsxEm9XvZKhXds63sA==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n0008/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n0008\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"<a href=\\\"https://engawa.example/users/fixturebob\\\" class=\\\"u-url mention\\\">@bob@engawa.example</a> こんにちは &lt;b&gt; &amp; #fixture :fixture:<br />改行<br /><br />https://example.com/path?a=1&amp;b=2\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\",\"https://engawa.example/users/fixturebob\"],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":false,\"tag\":[{\"type\":\"Mention\",\"href\":\"https://engawa.example/users/fixturebob\",\"name\":\"@bob@engawa.example\"}]},\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\",\"https://engawa.example/users/fixturebob\"]}",
+			"answered": 202
+		},
+		{
+			"id": "create-note-mfm",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"2229"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=DPdIReO8G5VsD2DNoACTQ0y3F6DdGj/Ldl7DzfBSLss="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"dcI0Jleqs3PDdJ5jWj9ArPxTVH6hSLGdazzW3ouWQnvSUFKLTBEjaOUT6m+5Xt5pHK/hZaMRParkwwb6TV9roQFWpk7AENgFa9OYW/GJ/YPLIvxiR+wzMesOQbjcnE91qoj55aXEpWP4qy722eAEdkLQ2PsA6OiCkC3HWgNR+a1gkeSXmLQcUAX3RzH2d8176d8LACKd0WBNBCn6Rw/XBVOY7oQREO4mPmWZMDzarK33v+jTzT0omS7gAgrUMlcAzEjtXh7+QWkjcWhGwU76yFDYlb0K/RvwsFzn8UVm9KLfY9bcj9D0GtYzcMnbyrc1WZXk7AijnXG+GIq/v9ljkg==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n0009/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n0009\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"<b>太字</b> <i>ぴかぴか</i> <code>code</code> &lt;center&gt;中央&lt;/center&gt;<blockquote>引用</blockquote>\",\"_misskey_content\":\"**太字** $[tada.speed=2s ぴかぴか] `code` <center>中央</center>\\n> 引用\",\"source\":{\"content\":\"**太字** $[tada.speed=2s ぴかぴか] `code` <center>中央</center>\\n> 引用\",\"mediaType\":\"text/x.misskeymarkdown\"},\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":false,\"tag\":[]},\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"]}",
+			"answered": 202
+		},
+		{
+			"id": "create-note-mfm-more",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"2940"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=BOWZg4hh6sq0c4mbTUSp6Xm88fc7d18RTHI/CwHwWNs="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"r9yTq0q4jQKyEzCMI6OlcdJ9WW7OL6n9FEpS0Qscvjefz1+fvH8OaoJ/FZcP3IAUjXmJbn6VJL57P3Gyt38/JwVwOV0Dmn11R7UbNC7xDADnCrPQ5J2/UXGVcaMqugh8lpVJJ8oxLOx1eUBWTAw+G/xVWOGHcYzwpfPkKVvZsJSLO1nlgNg5OrQFz6CTFiPq93rEM6gnzigO/EfbKVuwXf3KV6wDxbGeXiKbF1NA7K5kqN0GVzAzAoptoLAOdvw6JW9uC8SquqGosieBRNiWnrebUYDO8iD9B1MdmRsquJo12I6OqUODNBtokjLnjfZqvL2ONp/iP4LNtEpkzcu23g==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000a/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000a\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"*斜体* <del>打ち消し</del> <small>小</small> <a href=\\\"https://example.com/\\\">リンク</a> <a href=\\\"https://example.com/\\\">静かなリンク</a><pre><code>const a = 1 &lt; 2;</code></pre><ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby> <time datetime=\\\"2027-01-01T00:00:00.000Z\\\">2027-01-01T00:00:00.000Z</time> <code>x^2</code> <span>**そのまま**</span><a href=\\\"https://www.google.com/search?q=%E6%A4%9C%E7%B4%A2%E8%AA%9E\\\">検索語 検索</a>\",\"_misskey_content\":\"*斜体* ~~打ち消し~~ <small>小</small> [リンク](https://example.com/) ?[静かなリンク](https://example.com/)\\n```js\\nconst a = 1 < 2;\\n```\\n$[ruby 漢字 かんじ] $[unixtime 1798761600] \\\\(x^2\\\\) <plain>**そのまま**</plain>\\n検索語 検索\",\"source\":{\"content\":\"*斜体* ~~打ち消し~~ <small>小</small> [リンク](https://example.com/) ?[静かなリンク](https://example.com/)\\n```js\\nconst a = 1 < 2;\\n```\\n$[ruby 漢字 かんじ] $[unixtime 1798761600] \\\\(x^2\\\\) <plain>**そのまま**</plain>\\n検索語 検索\",\"mediaType\":\"text/x.misskeymarkdown\"},\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":false,\"tag\":[]},\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"]}",
+			"answered": 202
+		},
+		{
+			"id": "create-note-cw",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1890"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=QdZ4cdiIYs04lPiTrxhmUZLbAg2eB/ULRW8o+v+kxhQ="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"SrC/6UVM7r8VJ02hpn4sR5Byo9kB5uRegX3CK/YSDR9UUP/Fk7CXngC6R9sQgsPhEKhvmH2DNZKdkJggY/3Zog+xjzXMosb4CifrZm2TSNEJTGBtUzpCOZzx/89L/iqiYH1XaZI7Pa1FsLEJbrAElBS1tvMMjpodkp9/chyJM24S8mKzX6Na/ekDTmWVV0P7O4oN/6EesR5p/3mBO0t9MEnNKd2dpEFLHkXoJJrMrD1KbXdr3lPadhyP8/0jgZhAS2WsG7Ge2RS6XqeB0mDVewqtBmWpB6EZO3DQDab6TyZKJLYWflipHXYRWTv4hXZyluwqdSM7nDpB1v7PscR11w==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000b/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000b\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"summary\":\"注意\",\"content\":\"本文\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"cc\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":true,\"tag\":[]},\"to\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"cc\":[\"https://www.w3.org/ns/activitystreams#Public\"]}",
+			"answered": 202
+		},
+		{
+			"id": "create-note-followers",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1788"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=gYgpfsG+6mVHwgNM5v78lA1N1RQyKPH855SEHXYRf3E="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"wBpt0i+QR+HGrd2inq3v+iBGrqEub2V5tU5DuaWHMP7dLOimJujllNwinYG6PONSbJYvojiRc+i9cTIpKPi6RyXgNy2N16y0+jkpiTzhRygTderW/BLvrcDPyaayjRJHJXLzZzKC7RtqX9u2JRTvsZRRK8Fjcmtp4v8VCP6SM2gJQI27O/OJCMvjtpDFCUkZo5qqR7e9u9ZBsjFyNUSypLFwJJE9czRr4u7VfUNTugLCzcVf71cMyBI8hjbQUPuSGi0LMn/HEjDLsgTJAdrv0vmczEvv0ZgTk55X0GeM8P+6kUOqF5sfkiCCt8t6h9r1nto83iI1/Zsr5qcI132ZlQ==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000c/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000c\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"followers only\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"cc\":[],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":false,\"tag\":[]},\"to\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"cc\":[]}",
+			"answered": 202
+		},
+		{
+			"id": "create-note-specified",
+			"method": "POST",
+			"url": "/users/fixturebob/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1842"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=s5wITzu/sXQDohbUi3rn9xD8XALcqyOEv0YAfNWco6w="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"oPaB1dY2W4VYzlq7yEI1jYFgIgx/iHRrd+8wIaNfEG1CwQUUOLt/p8pxEqroZmoPSvCee+6fSv8yVnC/z6I9+1HghDYnmN9xjYsOwRY5OsOdCti7lS0dXTjoYVk/h1rnvjxIM9R304buPbVsB+TAIEGXBTYNw5HjfuTDgPgMhc2caTLq55ztTYjd+laH9YW198G743DmIMLe1suxICzFnf7PVEuPqchAjnOfTZ+RmmMLuqphg5frPukOuz9bq8zkI6EnJcx/fxoOwHOMKzHKcK91ZAhI7L/13RerRsC2JmOo1dXC+c/94BbhA+c//H6ZgXEL/fsbQCFdCfGN3+/Abg==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000d/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000d\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"direct\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://engawa.example/users/fixturebob\"],\"cc\":[],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":false,\"tag\":[{\"type\":\"Mention\",\"href\":\"https://engawa.example/users/fixturebob\",\"name\":\"@bob@engawa.example\"}]},\"to\":[\"https://engawa.example/users/fixturebob\"],\"cc\":[]}",
+			"answered": 202
+		},
+		{
+			"id": "create-note-reply",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"2189"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=nmQeS/8EuX+enSML9Yu+y8WHWRD4iIOiN+JZvrQWrvY="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"RM9X2Nnqqkb32BGqakDeuazfOQboItkhr6/W+O+slE/pp/c0rRN9LAGh07rQ5l1V40jsxOnFK5a5ZEgsDFlb8IlCtIKXq17zk1b3lrKlNiuMdkwjdAT1XlUONgz6aVdLo/qe+f9g623L1V0p7pS7t2+Zw54ONrbHYKL4OkPAEsvczkVt7aJuZ4D+cuehXXsrXUNrwvgu6RA6O0ZEdxjGR/5CJ13iimdzb3F/pq6HF6xzPJUhEmEfXdiCIH8yh1Xy9XnixbkhrE/TYXSSAq/St3jtM01e7wpEm9MUSjrsKM/a/s7IUihL3HnC/J635QDebZM38Aw/sAjl6KzSX/3lUw==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000e/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000e\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"<a href=\\\"https://engawa.example/users/fixturebob\\\" class=\\\"u-url mention\\\">@bob@engawa.example</a> reply\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\",\"https://engawa.example/users/fixturebob\"],\"inReplyTo\":\"https://engawa.example/notes/fixturenote\",\"attachment\":[],\"sensitive\":false,\"tag\":[{\"type\":\"Mention\",\"href\":\"https://engawa.example/users/fixturebob\",\"name\":\"@bob@engawa.example\"}]},\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\",\"https://engawa.example/users/fixturebob\"]}",
+			"answered": 202
+		},
+		{
+			"id": "create-note-quote",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"2223"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=Vj3qHHmcvC7CWvYX/JvhJPbRPjGjFLZFbLG0Va25OeU="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"GpWySgRe5pi7/dNmx9jrTe95iNr9uHII3rihpD/R4yIwHHV18wvt0nmJb9712chZfcV/nYBNw7a5Q0t6NRRfi0RbZbBlad2bCBulMuMOgjuxPMkUEH6E/Tr+AZgRi8B0nsV5zqGxrTKZ3w+L7TsAUIzjQcY6dX1SYNhVVFHE2Y3KP2p1AiJZTk3wTdKAUkYNuKKZETSoMLtenmwFD1Eec8Ebd5paE7hefB7/B3XCFeeOK/zdSRC2bmvGgUSxPDbbjSaBGFj+iC03Kc6v776UpK+Z8PRKvntKkNV1Uh4+LFZW8T7IZhbI2D2fj2UMFkhPtDE8NdRBvzHhZfAB1DgKUw==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000f/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000f\",\"type\":\"Note\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"quote<br><br><span class=\\\"quote-inline\\\">RE: <a href=\\\"https://engawa.example/notes/fixturenote\\\">https://engawa.example/notes/fixturenote</a></span>\",\"_misskey_content\":\"quote\",\"source\":{\"content\":\"quote\",\"mediaType\":\"text/x.misskeymarkdown\"},\"_misskey_quote\":\"https://engawa.example/notes/fixturenote\",\"quoteUrl\":\"https://engawa.example/notes/fixturenote\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":false,\"tag\":[]},\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"]}",
+			"answered": 202
+		},
+		{
+			"id": "create-question",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"2077"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=0YJj908VdC4pbYEtifZ6v9bvihY0IXtirPZBbbX4b4U="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"6DXQgQLYMIQqVwZqM7eTOPYx1Y8b2TIekvs8/R23ljGjQOdkkyukxxhyNpxAHJOUXd65am9SC1t3pg3aAf8kXL2Bk4AUOz1y+PqBooGXyPFgPsVIGANh+90vka5Suss5ImXYqGcInZHT9JMb3Oo9SUMsPlIh9UiCL8cYyuYSu0l5aCuG4YwjLiKByP6q1k97Wj2N9A2Px5VjpbN4KCPLwSRj+FXu4Po7qXo+SjzbxV/dBTHWIr+959M8D4eC7sZUzwcTT/ll/XFr3rxF4o6uCB9pWKvUFgVK8Kn+y1IJFeE+hDjhiZCyqHOF3I1fA52/aFyLsRPu4aMvbUHBGSe7RQ==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000g/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Create\",\"published\":\"2027-01-01T00:00:00.000Z\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000g\",\"type\":\"Question\",\"attributedTo\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"content\":\"どちら？\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"inReplyTo\":null,\"attachment\":[],\"sensitive\":false,\"tag\":[],\"endTime\":\"2027-01-02T00:00:00.000Z\",\"oneOf\":[{\"type\":\"Note\",\"name\":\"a\",\"replies\":{\"type\":\"Collection\",\"totalItems\":0}},{\"type\":\"Note\",\"name\":\"b\",\"replies\":{\"type\":\"Collection\",\"totalItems\":0}}]},\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"]}",
+			"answered": 202
+		},
+		{
+			"id": "announce",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1545"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=DSrnzoJFLymCKEk3k/sD90hpir36+Nwsssdznkff3gw="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"lVxXHijczLgzHtP3hfL5FB86nmr9OZ8wP/UFIby00FlxKUgalr9HhpDYtKdx+KADZLLvKtgshe0EXbIaEqOqQEoCqthin21KAo1W4q3sfKkHe4iff1t5wJ4HNs59V8Rp1N0HOfID5l0CZgNoUU27hWQWhflOUj45d3KR2dTfhAVyGQNNGCoVDL39jpZ5QWtiI9dKEWYc3gm4m/XZ//Ok54f/meWuZzodrFV+qJayzwxrwo3mn8GPQ/crA7yMu4zHVPfX50NzYhvMppFRGhWCF8A2xhxCwlFlH4o4TILIYg3MDbndCjAGJ+m6pwAK9k202q7DhZSq+fbMTRK5LGEZZQ==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/notes/avfsiyo0bl1n000h/activity\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Announce\",\"published\":\"2027-01-01T00:00:00.000Z\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"cc\":[\"https://misskey.example/users/avfsiyo0bl1n0001/followers\"],\"object\":\"https://engawa.example/notes/fixturenote\"}",
+			"answered": 202
+		},
+		{
+			"id": "follow",
+			"method": "POST",
+			"url": "/users/fixturebob/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1376"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=Pf/H8enAY5yxBku0e9c627JEZTPUn8LUD6j1L82cPnI="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"gjM536h2nw/M6fOnSWJ1yiAn+oS+z4TrBOdI8zvIJAuFPm9b1M8fMSMoa84odgJ1LckgNvODXNEwIzoFRiQ6mt9UtIfmpeo3pCZPxWwO9k02GjbJi7OGibk5zuU/XntmbBuvpea+Z9Oz6s9ee0TmCkYZiie7oOii+wS4HjzTULCTekTRK1k8IEGOIlY/jLLtbbaJtgaV82qHPFLhVcy0Ifk99n+qykSYZ/2M9md8dVxn1CdAWKjP6pngK4mIUGrZjd+YfQO14XyEHbM+vkdsW99vkcvJmF80Waz5Oqccu8Msey/Kw/DiHsOg3Y5U7VZCHeRYL0nti1vyE3GnI0lBgg==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/follows/avfsiyo0bl1n000i\",\"type\":\"Follow\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":\"https://engawa.example/users/fixturebob\"}",
+			"answered": 202
+		},
+		{
+			"id": "undo-follow",
+			"method": "POST",
+			"url": "/users/fixturebob/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1558"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=fBeKqmBP9A96YGkYiRvmFMQ0HwjSPUDQ1XuaQEzmRXw="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"x/vSTatSO2PdqvcH2a6u1CqowmvCIlvPvKk2ThQNOWFQ9nNMtAtlqK3i9o/nJTiFm+Q1iJuT+Iq1XMule/VWkJOPJRXYG0ULHCBCKThNXhnbZo2D1S0sMbRrDM54mIE6FohQujd2hC+K8CCn+Ovcho8zr+jfa/G9t6vYLsGGWERuNdxk+Hvq4AZx61Pgm0tL1XrUcd3qWkpIF98mrlDG5R9d5lryGkWaNucJ64CwH80xbT3SuyAar364Z6i/j7JqgL5FzaTM8S2wKOsMR8DqTm/wA/cjGrV7R3LM8oeCYbWVWV/Wd+CWyarzi18Wo2a0zt2iMYdUz1Rrhf8hH/2Quw==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"type\":\"Undo\",\"id\":\"https://misskey.example/follows/avfsiyo0bl1n000i/undo\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":{\"id\":\"https://misskey.example/follows/avfsiyo0bl1n000i\",\"type\":\"Follow\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":\"https://engawa.example/users/fixturebob\"},\"published\":\"2027-01-01T00:00:00.000Z\"}",
+			"answered": 202
+		},
+		{
+			"id": "like-unicode",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1417"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=zjvS0B8j9tr/nIRe371Di1yHJQ18SK1Lb0CYyQxRroA="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"PNRJ91oojqYjPt8+8WXyBkZyh27aDKmw3lifrm3grpYlmvHphTtke9xUyzyxIzxbdJM7aX7FfGYlpAcEsqFpaz6Fm8BZn72U17UVmYeJIiINbuE8ra0g++3vD/FEJLRrD4Nl8MSuNjFvZxifSi2PsSTGpiBsYSmX6oLf+CZkw7Awq8Oir+kswrxsOIQMA0dXQfC+GJ7evU9s0ioCJzRK8tyszg+29ERXB+SZQMwLlbkbsH90Q2UhMrVJjRDxwzFMbLw/jqg9Y5Po+01Bj+QGfpCKR3pANQz238sZ1NkoIfbBWzDB0numMMLixFKxNDpk7CkVNptbJxS5KwHqBFCfwQ==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"type\":\"Like\",\"id\":\"https://misskey.example/likes/avfsiyo0bl1n000j\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":\"https://engawa.example/notes/fixturenote\",\"content\":\"👍\",\"_misskey_reaction\":\"👍\"}",
+			"answered": 202
+		},
+		{
+			"id": "undo-like",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1597"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=RcsCIuNvZLqNk+YvvKzKtf2HjRkb97h/BcRD1hIPv+c="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"XzEhWt9AbJjhCsc/2tlC2sk9aSWPJ3pR6AlVrP9NJ4ynfBK/P890hdN5+N9Ndt5XeF+IgpSQXLM5pM4lC6oxTA2+apSIerotG0gQ83k8RXcgJ/Dm8evl+EjBqW0FPJkLnbN6ZmE3unbtGwtCNgtEEVk7VsjC6A3u73QHaRm8srsRD8MpI2RIDC4AjRq7/02f9BH0u1zhsZGcKQu4Q3TOO67pbB4CyVzBcHKq629EqBlvFvlv/LKHCWPyKxv3J0MjgbBI+wUTV0KSS8D14gYtyMJGtkxK8nDx26Xk9R9o+2kSpK0K1DY1d20muklmNvOCwfyCKP1vXrGwYj05glCclw==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"type\":\"Undo\",\"id\":\"https://misskey.example/likes/avfsiyo0bl1n000j/undo\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":{\"type\":\"Like\",\"id\":\"https://misskey.example/likes/avfsiyo0bl1n000j\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":\"https://engawa.example/notes/fixturenote\",\"content\":\"👍\",\"_misskey_reaction\":\"👍\"},\"published\":\"2027-01-01T00:00:00.000Z\"}",
+			"answered": 202
+		},
+		{
+			"id": "like-custom-emoji",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1689"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=QPGkHkGp4Li3UO5rDdNbi2++VxPSV1PDDViv9jsIRoo="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"PwkLQIqlnCdxtFd4DKtlIhDBq7ze3RmgIFO6pQRgb929Pu8Q7hUj6jtk5tDuNp6OxIMOJ7WBhcUnNmRc/T0FxZY8XpfAtaCEd/bDQEqNo0HQtQWgFpdIorM7h5DjFASHfa4KNWAj8AA1HWVTUcS4Q8K4+5yxQxpTlHvdj17rGZNrnYtmvJwboSAsBtmu5XBlhV20qgHWMntOt1Eq9L03qVqz+nt2BC6MoRIX7EhNbKi3YaIReV3GEuudK86TaxtLqcqTbifenQ8SAJHAhRS0PldncVqRfe7XmAz9/Qk55w4TAcuJrc0fLBQYRxP0aGueHckgrOsIEfklnoLSpYGFFQ==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"type\":\"Like\",\"id\":\"https://misskey.example/likes/avfsiyo0bl1n000k\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":\"https://engawa.example/notes/fixturenote\",\"content\":\":fixture:\",\"_misskey_reaction\":\":fixture:\",\"tag\":[{\"id\":\"https://misskey.example/emojis/fixture\",\"type\":\"Emoji\",\"name\":\":fixture:\",\"updated\":\"2027-01-01T00:00:00.000Z\",\"icon\":{\"type\":\"Image\",\"mediaType\":\"image/png\",\"url\":\"https://misskey.example/files/fixture.png\"},\"_misskey_license\":{\"freeText\":null}}]}",
+			"answered": 202
+		},
+		{
+			"id": "update-person",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"3302"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=vAogj7SqQnShSsO4IgTM/OEo6mf2N5OnGKCuWi3c3+s="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"Mcz3Zp7O51rKRHQ35gLtFircTHwsuIc9hreWiiuyQGECugnDYLx/BpA4+30B2gdj2YCcC9TFF24pUjCNRjlneoDNE192yrwtLl/1OZaNc4N10RGOqFIKdjRYJl9XG5essRNYSMdpfXQBvRVbscJjBHXXeTo636H6+dojYV3EbyxkKA8jYJ53qIkM21+fD29MSdC0QXKboW1kkOOg7KiFPA7bbyEceHWApznnzzLYbbTbnRbN1D/Jt/BCAQL/9QIJzv7NARVK82gZWV/O8BjUIsulIPSvJjpv0SMQ8x0RbckQv+mD0AfiBOUCWqR/m6ZPKGWli/Zz2Do6hucxYZkOaQ==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"id\":\"https://misskey.example/users/avfsiyo0bl1n0001#updates/1798761600000\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"type\":\"Update\",\"to\":[\"https://www.w3.org/ns/activitystreams#Public\"],\"object\":{\"type\":\"Person\",\"id\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"inbox\":\"https://misskey.example/users/avfsiyo0bl1n0001/inbox\",\"outbox\":\"https://misskey.example/users/avfsiyo0bl1n0001/outbox\",\"followers\":\"https://misskey.example/users/avfsiyo0bl1n0001/followers\",\"following\":\"https://misskey.example/users/avfsiyo0bl1n0001/following\",\"featured\":\"https://misskey.example/users/avfsiyo0bl1n0001/collections/featured\",\"sharedInbox\":\"https://misskey.example/inbox\",\"endpoints\":{\"sharedInbox\":\"https://misskey.example/inbox\"},\"url\":\"https://misskey.example/@alice\",\"preferredUsername\":\"alice\",\"name\":\"Alice (更新)\",\"summary\":\"自己紹介 <b>MFM</b> <a href=\\\"https://misskey.example/tags/fixture\\\" rel=\\\"tag\\\">#fixture</a>\",\"_misskey_summary\":\"自己紹介 **MFM** #fixture\",\"_misskey_followedMessage\":null,\"_misskey_requireSigninToViewContents\":false,\"_misskey_makeNotesFollowersOnlyBefore\":null,\"_misskey_makeNotesHiddenBefore\":null,\"icon\":{\"type\":\"Image\",\"url\":\"https://misskey.example/identicon/alice@misskey.example\",\"sensitive\":false,\"name\":null},\"image\":null,\"tag\":[{\"type\":\"Hashtag\",\"href\":\"https://misskey.example/tags/fixture\",\"name\":\"#fixture\"}],\"manuallyApprovesFollowers\":false,\"discoverable\":true,\"publicKey\":{\"id\":\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",\"type\":\"Key\",\"owner\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"publicKeyPem\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6vF5WYM+8NPY/rRw/K6p\\nAB5A1WieWxghBrYyLyVekEwx+sd6Q2qjU4dBatwRSwqygdkn9NzqNaYrJJBkKhPN\\nf1gFS4rQksntPAuJDM5PecOF5usPQj5LA99ftiZJhtZdCGDcSI7w0DarYp9lUXzr\\nRxXokkZ5u8ihOx5zaJ5LoN5gk7COonVVReCDmbANH+YhfHr6F5JGptb2C0lnH/rG\\nYdRpMoTPhcF2mumeMsobbwYF+JVM7afslgKzEgZFQR/PrcVeuCYtPsFioY9Kkc28\\nYmIDQKjXs7mr9ruNxtalImPQDHZ9GacDRqwaI7y682a1uT6Hkt3FOajr7aDWzMz+\\nSQIDAQAB\\n-----END PUBLIC KEY-----\\n\"},\"isCat\":true},\"published\":\"2027-01-01T00:00:00.000Z\"}",
+			"answered": 202
+		},
+		{
+			"id": "signed-get",
+			"method": "GET",
+			"url": "/notes/fixturenote?a=1",
+			"headers": [
+				[
+					"accept",
+					"application/activity+json, application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\""
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0003#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host\",signature=\"IEcXgnYtjJUqQSafXrtD4E6LRXltKBhhDErFjxh9Ln4vTg60Cjf1AewJ+D/p3WhTVU0nME/ga4l3OEdsoyIhhpKnTxm0xtLbmoNMdJeQi8NG2Wn63N43/P+lMDzSQ87Bz8tBzj9TwQmgvSz1NcfwhHg6YfQTAHit1T+fx6Ofzb+ak4x59tzWjksME10qckw3LyiRLFOC84V5Ozz6TKjkm/lTrs0i9XeTYTLI8qrJBrCfPUadyBHQRss16O92c9h5V72uDjHkaQxeskIWfNe5OahSGgqXfRgy804hd9YK27zZEo7PNpUTwFevRAgHWnK9M14ee50/79TEGFPv/8EvjQ==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": null,
+			"answered": 200
+		},
+		{
+			"id": "delete-note",
+			"method": "POST",
+			"url": "/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1460"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=CScWNbIbQiRteI1PA9AhQs2Wxp420X2b586QH3cJJvg="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"f9dWnizXo2MkeRDwkFb6OQcJd4xdEX2hf7wkjuFVHVHoJ5Xi0SqIMpRU7mD0/N7t3RVwuUgqLFa6B2ooncp5Lh4uGi8015bCcOXIZwROyaAXKjhAi52HUsYlMhakAKN1PFOb4PRIaASs3Ad4zFeW+u1gGZ04Neh4CsLEF+9+jLO/iSz9Nus65hn36JgHcGCpbPXrVawma/XK7+n8mVMiGk9uBAxt8wu5Y8xTL63qUkR9sPLQUxKPsKHjx/OfaWNXCDKvvjyvhEQsCS/6veJ971f7b8GXZJJ83w2QfdUcOOM/mE8MJ/MnQT0lHxv42hb7ze06Y5ocdI3TnSYBwv4d8Q==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"type\":\"Delete\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n0008\",\"type\":\"Tombstone\"},\"published\":\"2027-01-01T00:00:00.000Z\",\"id\":\"https://misskey.example/96ff6e2f-6440-4e33-97f0-b57b305618f3\"}",
+			"answered": 202
+		},
+		{
+			"id": "delete-note#2",
+			"method": "POST",
+			"url": "/users/fixturebob/inbox",
+			"headers": [
+				[
+					"accept",
+					"*/*"
+				],
+				[
+					"accept-encoding",
+					"gzip, deflate, br"
+				],
+				[
+					"content-length",
+					"1460"
+				],
+				[
+					"content-type",
+					"application/activity+json"
+				],
+				[
+					"date",
+					"Fri, 01 Jan 2027 00:00:00 GMT"
+				],
+				[
+					"digest",
+					"SHA-256=CScWNbIbQiRteI1PA9AhQs2Wxp420X2b586QH3cJJvg="
+				],
+				[
+					"signature",
+					"keyId=\"https://misskey.example/users/avfsiyo0bl1n0001#main-key\",algorithm=\"rsa-sha256\",headers=\"(request-target) date host digest\",signature=\"uHTG1g78nedoYiUWlv5cUTLX1xnq/zSeyVLs2nn7ketoo3IKtFa8tkcvRWr2f4/zGHVfE+jmwXJyiK3VCTk7xAsRY4yud+oi9bK5jTC0NhpZ4Jlwm+MhPKwViZfrb39Q+ZxeEuQgNTynEHTDLHMJ6059j09gKamBXytMEqxfi4z+Vo9l33gERNMtIVzH5cz2FWWT/L7JC6V50rLw6MqLN8hsKbONO8mYe0yh+WTWxUn7vcUqdNB7M8Re4plFa3G38RL4WisAANTqIDVTwgKi32B6v6W/zJBIaNPoS9/e1tObDA40y4ne8JXpFP3yfc0rKa7T8MU6ooWj/rIaYYWSQA==\""
+				],
+				[
+					"user-agent",
+					"Misskey/2026.12.1 (https://misskey.example/)"
+				],
+				[
+					"Host",
+					"engawa.example"
+				],
+				[
+					"Connection",
+					"keep-alive"
+				]
+			],
+			"body": "{\"@context\":[\"https://www.w3.org/ns/activitystreams\",\"https://w3id.org/security/v1\",{\"Key\":\"sec:Key\",\"manuallyApprovesFollowers\":\"as:manuallyApprovesFollowers\",\"sensitive\":\"as:sensitive\",\"Hashtag\":\"as:Hashtag\",\"quoteUrl\":\"as:quoteUrl\",\"toot\":\"http://joinmastodon.org/ns#\",\"Emoji\":\"toot:Emoji\",\"featured\":\"toot:featured\",\"discoverable\":\"toot:discoverable\",\"schema\":\"http://schema.org#\",\"PropertyValue\":\"schema:PropertyValue\",\"value\":\"schema:value\",\"misskey\":\"https://misskey-hub.net/ns#\",\"_misskey_content\":\"misskey:_misskey_content\",\"_misskey_quote\":\"misskey:_misskey_quote\",\"_misskey_reaction\":\"misskey:_misskey_reaction\",\"_misskey_votes\":\"misskey:_misskey_votes\",\"_misskey_summary\":\"misskey:_misskey_summary\",\"_misskey_followedMessage\":\"misskey:_misskey_followedMessage\",\"_misskey_requireSigninToViewContents\":\"misskey:_misskey_requireSigninToViewContents\",\"_misskey_makeNotesFollowersOnlyBefore\":\"misskey:_misskey_makeNotesFollowersOnlyBefore\",\"_misskey_makeNotesHiddenBefore\":\"misskey:_misskey_makeNotesHiddenBefore\",\"_misskey_license\":\"misskey:_misskey_license\",\"freeText\":{\"@id\":\"misskey:freeText\",\"@type\":\"schema:text\"},\"isCat\":\"misskey:isCat\",\"vcard\":\"http://www.w3.org/2006/vcard/ns#\"}],\"type\":\"Delete\",\"actor\":\"https://misskey.example/users/avfsiyo0bl1n0001\",\"object\":{\"id\":\"https://misskey.example/notes/avfsiyo0bl1n0008\",\"type\":\"Tombstone\"},\"published\":\"2027-01-01T00:00:00.000Z\",\"id\":\"https://misskey.example/96ff6e2f-6440-4e33-97f0-b57b305618f3\"}",
+			"answered": 202
+		}
+	]
+}

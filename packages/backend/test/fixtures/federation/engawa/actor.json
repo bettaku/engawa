@@ -1,0 +1,95 @@
+{
+	"@context": [
+		"https://www.w3.org/ns/activitystreams",
+		"https://w3id.org/security/v1",
+		{
+			"Key": "sec:Key",
+			"manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+			"sensitive": "as:sensitive",
+			"Hashtag": "as:Hashtag",
+			"quoteUrl": "as:quoteUrl",
+			"toot": "http://joinmastodon.org/ns#",
+			"Emoji": "toot:Emoji",
+			"featured": "toot:featured",
+			"discoverable": "toot:discoverable",
+			"indexable": "toot:indexable",
+			"schema": "http://schema.org#",
+			"PropertyValue": "schema:PropertyValue",
+			"value": "schema:value",
+			"misskey": "https://misskey-hub.net/ns#",
+			"_misskey_content": "misskey:_misskey_content",
+			"_misskey_quote": "misskey:_misskey_quote",
+			"_misskey_reaction": "misskey:_misskey_reaction",
+			"_misskey_votes": "misskey:_misskey_votes",
+			"_misskey_summary": "misskey:_misskey_summary",
+			"_misskey_followedMessage": "misskey:_misskey_followedMessage",
+			"_misskey_requireSigninToViewContents": "misskey:_misskey_requireSigninToViewContents",
+			"_misskey_makeNotesFollowersOnlyBefore": "misskey:_misskey_makeNotesFollowersOnlyBefore",
+			"_misskey_makeNotesHiddenBefore": "misskey:_misskey_makeNotesHiddenBefore",
+			"_misskey_license": "misskey:_misskey_license",
+			"freeText": {
+				"@id": "misskey:freeText",
+				"@type": "schema:text"
+			},
+			"_misskey_talk": "misskey:_misskey_talk",
+			"isCat": "misskey:isCat",
+			"vcard": "http://www.w3.org/2006/vcard/ns#",
+			"cherrypick": "https://kokonect.link/ns#",
+			"setFederationAvatarShape": "cherrypick:setFederationAvatarShape",
+			"isSquareAvatars": "cherrypick:isSquareAvatars",
+			"fedibird": "http://fedibird.com/ns#",
+			"searchableBy": {
+				"@id": "fedibird:searchableBy",
+				"@type": "@id"
+			},
+			"quoteUri": "fedibird:quoteUri",
+			"kmyblue": "http://kmy.blue/ns#",
+			"limitedScope": "kmyblue:limitedScope"
+		}
+	],
+	"type": "Person",
+	"id": "https://engawa.example/users/avfsiyo0e3e80001",
+	"inbox": "https://engawa.example/users/avfsiyo0e3e80001/inbox",
+	"outbox": "https://engawa.example/users/avfsiyo0e3e80001/outbox",
+	"followers": "https://engawa.example/users/avfsiyo0e3e80001/followers",
+	"following": "https://engawa.example/users/avfsiyo0e3e80001/following",
+	"featured": "https://engawa.example/users/avfsiyo0e3e80001/collections/featured",
+	"sharedInbox": "https://engawa.example/inbox",
+	"endpoints": {
+		"sharedInbox": "https://engawa.example/inbox"
+	},
+	"url": "https://engawa.example/@alice",
+	"preferredUsername": "alice",
+	"name": "Alice (更新)",
+	"summary": "<p>自己紹介 <b>MFM</b> <a href=\"https://engawa.example/tags/fixture\" rel=\"tag\">#fixture</a></p>",
+	"_misskey_summary": "自己紹介 **MFM** #fixture",
+	"_misskey_followedMessage": null,
+	"_misskey_requireSigninToViewContents": false,
+	"_misskey_makeNotesFollowersOnlyBefore": null,
+	"_misskey_makeNotesHiddenBefore": null,
+	"_misskey_canChat": true,
+	"icon": {
+		"type": "Image",
+		"url": "https://engawa.example/identicon/alice@engawa.example",
+		"sensitive": false,
+		"name": null
+	},
+	"image": null,
+	"tag": [
+		{
+			"type": "Hashtag",
+			"href": "https://engawa.example/tags/fixture",
+			"name": "#fixture"
+		}
+	],
+	"manuallyApprovesFollowers": false,
+	"discoverable": true,
+	"publicKey": {
+		"id": "https://engawa.example/users/avfsiyo0e3e80001#main-key",
+		"type": "Key",
+		"owner": "https://engawa.example/users/avfsiyo0e3e80001",
+		"publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq7V6q3HjLN8ecQev5MJ5\nE2aUgulXLpcj+8HaF9KGkVOFP8QxaSJGBEp9VDwh0oj6UHYdceqVASUs1ICVr4GC\n26KJ14FZHs8GuETa6190bHBqNrCZWj3MnpFG8BEWi8pb6iIL1MXE1W2fpEFIDaa0\nY2ldOhEUjtv61O+eRiuGkAsojAJW/xSEdH8BkZG1HauG42+7UcdZyPV2y1oF16jn\ndKuMhWbuiOA8RTc8doXAgauRu2GGqUG7ZEiTd/BVnOxkm89Kk4wyrWUWLXRRzRQt\neChD0lfYyCX0ES/bo0gVzDAZ3cILCMZqAmJUD7SF+IFtnybyQr/cucYe+XHNY6i7\nKQIDAQAB\n-----END PUBLIC KEY-----\n"
+	},
+	"isCat": true,
+	"indexable": true
+}

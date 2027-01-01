@@ -1,0 +1,10 @@
+# Misskey・Engawa で共通の、生成専用の設定（url は run.sh が置き換える）。setupPassword などは外に出ない環境だけで使う。
+url: https://SOFTWARE.example/
+port: 3000
+setupPassword: fixture
+db: { host: db, port: 5432, db: misskey, user: postgres, pass: '' }
+dbReplications: false
+redis: { host: redis, port: 6379 }
+fulltextSearch: { provider: sqlLike }
+id: aidx
+allowedPrivateNetworks: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
