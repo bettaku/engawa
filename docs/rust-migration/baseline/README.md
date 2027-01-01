@@ -534,8 +534,10 @@ k6 の `mix` の既定の重みを、この集計の件数にした（`fixture/w
 
 ```sh
 cd packages/backend/test-baseline
-# 計測の前: あれば退避する
-[ ! -e fixture/weights.json ] || mv -n fixture/weights.json fixture/weights.json.bak
+# 計測の前: あれば、日時を付けた別名に退避する（前の退避と重ならない）
+[ ! -e fixture/weights.json ] || mv -n fixture/weights.json "fixture/weights.json.$(date +%Y%m%d-%H%M%S).bak"
+# 「ok」と出てから測る。「残っている」と出たら、計測に進まない
+[ ! -e fixture/weights.json ] && echo ok || echo 'fixture/weights.json が残っている'
 # 計測の後: mix の結果に残った重みが、§4.7 の表と同じかを見る
 node -e 'for (const f of process.argv.slice(1)) console.log(f, JSON.stringify(JSON.parse(require("fs").readFileSync(f, "utf8")).weights))' results/*-production-mix-*.k6.json
 ```
