@@ -3,7 +3,7 @@
 # RUST-02: 基準負荷の計測。使い方は README.md を参照する。
 #
 #   ./run.sh build                      現在のコミットから計測用イメージを作る
-#   ./run.sh seed [small|medium|large]  空のDBにAPIでデータを投入し、スナップショットを取る
+#   ./run.sh seed [small|medium|large|production]  空のDBにAPIでデータを投入し、スナップショットを取る
 #   ./run.sh restore [scale]            スナップショットから戻し、productionで起動する
 #   ./run.sh measure SCENARIO RATE [DURATION] [warm|cold]
 #   ./run.sh matrix [RATES...]          全シナリオを複数の到着率で計測する
